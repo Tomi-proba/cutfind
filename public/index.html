@@ -45,7 +45,7 @@ header p{color:#b9d0c4;max-width:44ch;margin:12px 0 18px}
    <h1>Find the cut that suits you</h1>
    <p>Add a selfie. The AI reads your face, hair, glasses and clothes, fills in every answer and picks your cuts, with what to tell your barber. Change anything you like and the results update.</p>
    <div style="display:flex;gap:10px;flex-wrap:wrap">
-    <button class="btn hidden" id="aiFace" disabled>Read my photo with AI</button>
+    <button class="btn hidden" id="aiFace">Read my photo with AI</button>
     <a class="btn ghost" href="#face" style="text-decoration:none">Fill it in myself</a>
    </div>
    <p class="note" id="aiNote"></p>
@@ -329,7 +329,7 @@ async function analyze(){
  }catch(e){aiErr(e,n)}
  busy=false;b.disabled=false;b.textContent="Read my photo again";$("#dropTxt").textContent="Tap to change photo";
 }
-$("#aiFace").onclick=analyze;
+$("#aiFace").onclick=()=>{if(faceBlob)return analyze();$("#aiNote").textContent="First pick a front-facing selfie, then the AI reads it automatically.";$("#faceIn").click()};
 let pvBusy=false;
 async function preview(name){
  if(pvBusy)return;const s=S.find(x=>x.n==name);if(!s)return;
