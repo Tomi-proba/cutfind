@@ -1,0 +1,698 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cut Finder 3D</title>
+<meta name="claude:search" content="A 3D haircut try-on. You scan your face from a selfie, it maps a 3D face mesh onto a rotatable head, reads your hair and glasses, ranks haircuts and shows the best one in 3D. You can mark your crown swirl and cowlicks to get parting and fringe advice. You can also import a full 3D head scan (GLB or OBJ) from a scanner app. Like a virtual barber mirror or hairstyle simulator.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e3efe8,#0d1a14);--pan:light-dark(#fff,#15261e);--ink:light-dark(#10261d,#e4f0e9);--mute:light-dark(#4b6358,#9cb4a8);--line:light-dark(#bcd3c6,#2a4136);--hd:#10261d;--acc:#ff4a2a;--soft:light-dark(#ffe3dc,#3a1d16)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Archivo,Inter,sans-serif;line-height:1.05;margin:0}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,label:focus-within{outline:3px solid var(--acc);outline-offset:2px}
+.wrap{max-width:1140px;margin:0 auto;padding:0 16px}
+.hidden{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{background:var(--hd);color:#e4f0e9;padding:16px 0}
+.top .wrap{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.top h1{font-size:clamp(26px,5vw,40px);font-weight:800}
+.top p{margin:4px 0 0;color:#b9d0c4;font-size:14px}
+.scanbtn{position:relative;overflow:hidden;display:inline-flex;align-items:center;min-height:48px;padding:0 22px;border-radius:999px;background:var(--acc);color:#fff;font-weight:600;cursor:pointer}
+.scanbtn input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.status{background:#163126;color:#cfe3d8;font-size:14px;padding:8px 0;white-space:pre-wrap}
+.stage{position:relative;background:radial-gradient(circle at 50% 40%,#f3f8f5,#cfe2d7 70%);height:min(64vh,620px);min-height:380px}
+:root[data-theme=dark] .stage{background:radial-gradient(circle at 50% 40%,#22392e,#0d1a14 70%)}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .stage{background:radial-gradient(circle at 50% 40%,#22392e,#0d1a14 70%)}}
+#cv{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}
+.views{position:absolute;left:0;right:0;bottom:12px;display:flex;justify-content:center;gap:6px;flex-wrap:wrap;padding:0 10px}
+.views button{min-height:44px;padding:0 14px;border-radius:999px;border:0;background:rgba(16,38,29,.85);color:#e4f0e9;font-weight:600;font-size:14px}
+.views button[aria-pressed=true]{background:var(--acc)}
+.badge{position:absolute;left:12px;top:12px;background:var(--acc);color:#fff;font-weight:600;font-size:13px;padding:5px 12px;border-radius:999px}
+.hint{position:absolute;right:12px;top:12px;font-size:13px;color:#10261d;background:rgba(255,255,255,.8);padding:4px 10px;border-radius:999px;max-width:60%}
+.markbar{position:absolute;left:12px;right:12px;top:52px;background:var(--acc);color:#fff;border-radius:12px;padding:8px 12px;font-size:14px;font-weight:600}
+#load{position:absolute;inset:0;display:grid;place-items:center;color:var(--mute);font-weight:600}
+</style>
+<header class="top"><div class="wrap">
+ <div><h1>Cut Finder 3D</h1><p>Scan your face, see your best cut on a 3D you. Drag to spin, pinch to zoom.</p></div>
+ <div style="display:flex;gap:8px;flex-wrap:wrap"><label class="scanbtn" id="scanLbl"><span id="scanTxt">Scan my face (selfie)</span><input type="file" accept="image/*" capture="user" id="scanIn"></label><label class="scanbtn" style="background:#e4f0e9;color:#10261d"><span id="scan3dTxt">Import 3D scan</span><input type="file" multiple accept=".glb,.gltf,.obj,.mtl,.zip,.jpg,.jpeg,.png,.webp" id="scanIn3d"></label></div>
+</div></header>
+<div class="status" id="statusBar"><div class="wrap" id="status">Take a selfie: face the camera straight on, in good light, with your hair off your forehead if you can. Everything about your face is measured on your phone.</div></div>
+<div class="stage" id="stage">
+ <div id="load">Loading 3D…</div>
+ <canvas id="cv"></canvas>
+ <span class="badge" id="badge">Best match for you</span>
+ <span class="hint" id="hint">Generic head · scan your face to replace it</span>
+ <div class="markbar hidden" id="markbar"></div>
+ <div class="views" id="views">
+  <button data-v="front" aria-pressed="true">Front</button><button data-v="side">Side</button><button data-v="back">Back</button><button data-v="top">Top</button><button data-v="spin" aria-pressed="false">Spin</button>
+ </div>
+</div>
+
+<style>
+.info{background:var(--pan);padding:18px 0;border-bottom:1px solid var(--line)}
+.info .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);gap:10px 28px;align-items:start}
+.info h2{font-size:clamp(26px,4vw,36px)}
+.info p{margin:6px 0 0}
+.pct{font:800 20px Archivo,sans-serif;color:var(--acc);margin-left:8px}
+.ask{background:var(--soft);border-radius:14px;padding:12px 14px;margin-top:10px}
+.ask b{display:block;font-size:14px}
+.meta{color:var(--mute);font-size:14px}
+.notes{margin-top:10px;padding-left:12px;border-left:4px solid var(--acc);white-space:pre-wrap;font-size:15px}
+@media(max-width:720px){.info .wrap{grid-template-columns:1fr}}
+main section{padding:20px 0 8px}
+main h3{font:600 15px Inter,sans-serif;margin-bottom:8px}
+.sub{color:var(--mute);font-size:14px;margin:-4px 0 10px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{min-height:44px;padding:0 16px;border-radius:999px;border:2px solid var(--line);background:var(--pan);font-weight:500;font-size:15px}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.chip small{color:var(--acc);font-weight:700;margin-left:6px}
+.chip[aria-pressed=true] small{color:#ff9c86}
+.sw{width:44px;height:44px;border-radius:50%;border:3px solid var(--line);padding:0}
+.sw[aria-pressed=true]{border-color:var(--acc);box-shadow:0 0 0 3px var(--bg) inset}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 30px}
+@media(max-width:720px){.grid{grid-template-columns:1fr}}
+.meas{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.meas div{background:var(--pan);border-radius:12px;padding:10px 12px}
+.meas b{display:block;font:800 22px Archivo,sans-serif}
+.meas span{font-size:13px;color:var(--mute)}
+footer{color:var(--mute);font-size:14px;padding:24px 0 40px}
+</style>
+<section class="info"><div class="wrap">
+ <div><h2><span id="cutName"></span><span class="pct" id="cutPct"></span></h2><p class="meta" id="cutMeta"></p></div>
+ <div><p id="cutWhy"></p><div class="ask"><b>Tell your barber</b><span id="cutAsk"></span></div><div class="notes hidden" id="growthNotes"></div></div>
+</div></section>
+
+<main class="wrap">
+ <section><h3>Haircuts, best match first</h3><div class="chips" id="cuts"></div></section>
+ <section id="measBox" class="hidden"><h3>Your face scan</h3><div class="meas" id="meas"></div><p class="meta" id="aiNote" style="margin-top:10px;white-space:pre-wrap"></p></section>
+ <section>
+  <h3>Full 3D head scan</h3>
+  <p class="sub" style="margin:0 0 8px">For your real head shape, scan it with <b>KIRI Engine</b> (Android, free): Photo Scan, have someone walk slowly around you twice (eye level, then from above), 70–100 photos, even light. Export as <b>GLB</b> and tap Import 3D scan. A zipped OBJ export works too.</p>
+  <div id="curBox" class="hidden"><h3 style="margin-top:12px">How long was your hair in the scan?</h3><div class="chips" id="cur"></div><p class="sub" style="margin-top:8px">Used to find your scalp under the scanned hair.</p></div>
+ </section>
+ <section>
+  <h3>Hair growth</h3>
+  <p class="sub">Tap a button, then tap the spot on the 3D head. Look at the back of your head with a second mirror or ask someone.</p>
+  <div class="chips">
+   <button class="chip" id="mkCrown">Mark crown swirl</button>
+   <button class="chip" id="mkCow">Mark front cowlick</button>
+   <button class="chip" id="mkClear">Clear marks</button>
+  </div>
+  <div class="chips hidden" id="crownDir" style="margin-top:10px"><button class="chip" data-g="crown" data-v="cw">Swirl turns clockwise</button><button class="chip" data-g="crown" data-v="ccw">Swirl turns counter-clockwise</button></div>
+  <div class="chips hidden" id="cowDir" style="margin-top:10px"><button class="chip" data-g="cow" data-v="L">Cowlick pushes to my left</button><button class="chip" data-g="cow" data-v="R">Cowlick pushes to my right</button></div>
+ </section>
+ <div class="grid">
+  <section><h3>Face shape</h3><div class="chips" id="faces"></div></section>
+  <section><h3>Glasses</h3><div class="chips" id="glasses"></div></section>
+  <section><h3>Hair colour</h3><div class="chips" id="hair"></div></section>
+  <section><h3>Skin tone</h3><div class="chips" id="skin"></div></section>
+ </div>
+</main>
+<footer class="wrap">Your selfie never leaves your phone for the face scan. If you allow AI, the photo is sent to Claude once to read your hair and glasses. A full 360° head scan from video needs a server and is planned next.</footer>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/OBJLoader.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/MTLLoader.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="mp/face_mesh.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const setStatus=t=>{$("#status").textContent=t};
+// f = face fit for oval,round,square,long,heart,diamond; t = hair types; rc = receding-hairline friendliness
+const CUTS=[
+ {id:"crop",n:"Textured crop",f:"332323",t:"swc",rc:2,top:.12,side:.02,fade:.85,fringe:.22,tex:.05,meta:"Short · mid fade · 3 min styling",why:"A choppy forward fringe shortens a long face and hides higher temples. Natural wave gives the texture for free.",ask:"Mid skin fade, 5–7 cm on top point-cut for texture, short choppy fringe just above the brows, no height on top."},
+ {id:"ivy",n:"Ivy League",f:"333222",t:"swc",rc:1,top:.075,side:.025,fade:.35,fb:.05,part:.3,pd:.03,meta:"Short · scissor taper · 2 min styling",why:"A grown-out crew cut with a side-swept front. Tidy and office-ready.",ask:"#2–3 on the sides, 4–5 cm left at the front so it can be side-parted or pushed over."},
+ {id:"crew",n:"Crew cut",f:"323222",t:"swck",rc:2,top:.06,side:.02,fade:.45,fb:.02,meta:"Short · low effort",why:"Neat and almost zero effort, with just enough on top to look intentional.",ask:"#2–3 on the sides blending to 2–4 cm on top, slightly longer at the front."},
+ {id:"buzz",n:"Buzz cut",f:"313112",t:"swck",rc:2,top:.025,side:.02,fade:.2,meta:"Very short · zero styling",why:"The lowest-maintenance option, and it shows your full head shape.",ask:"Even #3 all over, clean neckline and lined-up edges."},
+ {id:"part",n:"Classic side part",f:"323232",t:"swc",rc:1,top:.095,side:.035,fade:.25,fb:.05,part:.32,pd:.06,meta:"Short · 4 min styling",why:"Clean, grown-up lines. Keep the volume low so it doesn't add length.",ask:"Scissor taper on the sides, 5–7 cm on top, soft part on my natural side."},
+ {id:"quiff",n:"Quiff",f:"333122",t:"sw",rc:0,top:.1,side:.03,fade:.5,fb:.26,meta:"Short · 10 min styling",why:"Lots of height at the front. Great on round faces, but it lengthens a long one.",ask:"Tapered sides at #2–3, 8–10 cm on top graduating longest at the front, blow-dried up and back."},
+ {id:"slick",n:"Slick back undercut",f:"323122",t:"sw",rc:0,top:.11,side:.006,fade:.95,fb:.03,steep:1,meta:"Medium · 5 min styling",why:"Bold and polished. Needs thick, straighter hair to lie flat.",ask:"Disconnected undercut, 10–15 cm on top left heavy so it lies back."},
+ {id:"curly",n:"Curly top + taper",f:"332323",t:"ck",rc:1,top:.15,side:.02,fade:.75,curl:.07,meta:"Short · 3 min styling",why:"Lets wave and curl do the work while the taper keeps it clean.",ask:"Low taper fade, 4–8 cm of curls on top, shaped with scissors."},
+ {id:"curtains",n:"Curtains",f:"312333",t:"sw",rc:0,top:.1,side:.07,fade:0,part:0,pd:.1,ls:.32,fringe:.34,meta:"Medium · 5 min styling",why:"Frames the face and adds width at the cheeks.",ask:"Scissor cut, 12–15 cm at the front falling to the cheekbones, middle part, sides over the ears."},
+ {id:"flow",n:"Medium flow",f:"322132",t:"sw",rc:0,top:.12,side:.09,fade:0,ls:.28,lb:.35,bv:.08,meta:"Medium · 3 min styling",why:"Relaxed, swept-back length that softens angular features.",ask:"Grow to collar length, long layers, no clippers; trim ends and neckline."},
+ {id:"mullet",n:"Modern mullet",f:"322223",t:"swc",rc:1,top:.09,side:.025,fade:.6,fringe:.18,tex:.04,lb:.45,bv:.13,meta:"Medium · 3 min styling",why:"A statement shape with texture on top and length at the back.",ask:"Short textured top and fringe, tapered sides, length left at the back past the collar."}
+];
+const FACES={oval:{n:"Oval",w:.8,h:1.05,jaw:.74},round:{n:"Round",w:.88,h:.98,jaw:.9},square:{n:"Square",w:.85,h:1.02,jaw:.97,sq:.08},long:{n:"Long",w:.77,h:1.14,jaw:.8,sq:.03},heart:{n:"Heart",w:.85,h:1.04,jaw:.6},diamond:{n:"Diamond",w:.8,h:1.06,jaw:.66,ch:.07,fh:.08}};
+const FKEYS=["oval","round","square","long","heart","diamond"];
+const HAIR=[["Dark blonde","#8a6a45"],["Light brown","#6b4a2e"],["Dark brown","#3b281b"],["Black","#1a1512"],["Blonde","#c9a36b"],["Auburn","#7d3b1f"]];
+const SKIN=[["Light","#f1c7ae"],["Fair","#e9b896"],["Medium","#c98f69"],["Tan","#a5714e"],["Deep","#6e4630"]];
+const GL=[["none","No glasses"],["thick","Thick rectangle"],["thin","Thin wire"],["round","Round"]];
+const st={cur:"medium",cut:"crop",face:"long",hair:"#8a6a45",skin:"#f1c7ae",gl:"thick",type:"w",hl:"slight",crown:null,cow:null};
+let scan=null,aiPicks=[],aiWhy={},ranked=[],hairCustom=null,skinCustom=null;
+
+function score(c){
+ let s=0;const fi=FKEYS.indexOf(st.face);if(fi>=0)s+=(+c.f[fi]-2)*2.2;
+ s+=c.t.includes(st.type)?1:-4;
+ if(st.hl=="slight"){if(c.rc==0)s-=1.5;if(c.rc==2)s+=.8}
+ if(st.hl=="rec"){if(c.rc==0)s-=4;if(c.rc==2)s+=2}
+ if(st.gl=="thick"&&(c.ls||c.fringe>.3))s-=1;
+ const ai=aiPicks.indexOf(c.n);if(ai>=0)s+=4-ai*.6;
+ if(st.cow&&(c.id=="curtains"))s-=1;
+ return{c,s,pct:Math.max(30,Math.min(98,Math.round(64+s*4)))};
+}
+function rank(){ranked=CUTS.map(score).sort((a,b)=>b.s-a.s)}
+
+const chipRow=(el,items,key,sw)=>{el.innerHTML=items.map(([v,l])=>sw?`<button class="sw" data-k="${key}" data-v="${v}" aria-label="${l}" title="${l}" style="background:${v}"></button>`:`<button class="chip" data-k="${key}" data-v="${v}">${l}</button>`).join("")};
+chipRow($("#faces"),FKEYS.map(k=>[k,FACES[k].n]),"face");
+chipRow($("#glasses"),GL,"gl");
+chipRow($("#cur"),[["short","Short (1–2 cm)"],["medium","Medium (3–5 cm)"],["long","Long (6+ cm)"]],"cur");
+function swatches(){
+ chipRow($("#hair"),[...(hairCustom?[[hairCustom,"From your photo"]]:[]),...HAIR.map(([l,v])=>[v,l])],"hair",1);
+ chipRow($("#skin"),[...(skinCustom?[[skinCustom,"From your photo"]]:[]),...SKIN.map(([l,v])=>[v,l])],"skin",1);
+}
+swatches();
+function growthText(){
+ const t=[];
+ if(st.crown)t.push(st.crown.dir=="cw"?"Crown swirl turns clockwise, so your hair naturally parts on your left. Part side parts and the Ivy League on the left.":st.crown.dir=="ccw"?"Crown swirl turns counter-clockwise, so your hair naturally parts on your right. Part side parts and the Ivy League on the right.":"Crown swirl marked. Pick which way it turns.");
+ if(st.crown&&st.crown.high)t.push("Your swirl sits high on the crown: keep 2–3 cm there or it can stick up.");
+ if(st.cow)t.push(st.cow.dir?`Front cowlick pushes to your ${st.cow.dir=="L"?"left":"right"}: sweep the fringe that way instead of fighting it, and skip blunt straight-across fringes and middle parts.`:"Front cowlick marked. Pick which way it pushes.");
+ const n=$("#growthNotes");n.textContent=t.join("\n");n.classList.toggle("hidden",!t.length);
+}
+function syncUI(){
+ rank();
+ $("#cuts").innerHTML=ranked.map((r,i)=>`<button class="chip" data-k="cut" data-v="${r.c.id}">${r.c.n}<small>${r.pct}%</small></button>`).join("");
+ document.querySelectorAll("[data-k]").forEach(b=>b.setAttribute("aria-pressed",st[b.dataset.k]==b.dataset.v));
+ const r=ranked.find(x=>x.c.id==st.cut),c=r.c;
+ $("#cutName").textContent=c.n;$("#cutPct").textContent=r.pct+"%";$("#cutMeta").textContent=c.meta;
+ $("#cutWhy").textContent=(aiWhy[c.n]&&typeof aiWhy[c.n]=="string"?"From your scan: "+aiWhy[c.n]+" ":"")+c.why;$("#cutAsk").textContent=c.ask+(c.part!=null&&c.part!==0&&st.crown&&st.crown.dir?` Part on my ${st.crown.dir=="cw"?"left":"right"}.`:"");
+ $("#badge").style.display=ranked[0].c.id==st.cut?"":"none";
+ document.querySelectorAll("[data-g]").forEach(b=>{const g=st[b.dataset.g];b.setAttribute("aria-pressed",!!g&&g.dir==b.dataset.v)});
+ $("#crownDir").classList.toggle("hidden",!st.crown);$("#cowDir").classList.toggle("hidden",!st.cow);
+ growthText();
+}
+
+if(!window.THREE){$("#load").textContent="Couldn't load the 3D engine. Check your connection and reload.";syncUI();}
+else{
+const stage=$("#stage"),cv=$("#cv");
+const renderer=new THREE.WebGLRenderer({canvas:cv,antialias:true,alpha:true,preserveDrawingBuffer:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.outputEncoding=THREE.sRGBEncoding;
+const scene=new THREE.Scene();
+const cam=new THREE.PerspectiveCamera(32,1,.1,50);cam.position.set(0,.25,5.6);
+const ctl=new THREE.OrbitControls(cam,cv);ctl.target.set(0,-.05,0);ctl.enableDamping=true;ctl.enablePan=false;ctl.minDistance=2.6;ctl.maxDistance=9;ctl.autoRotateSpeed=2.4;
+scene.add(new THREE.HemisphereLight(0xffffff,0x8aa497,.8));
+const key=new THREE.DirectionalLight(0xffffff,.85);key.position.set(2.5,3,4);scene.add(key);
+const rim=new THREE.DirectionalLight(0xffffff,.45);rim.position.set(-3,2,-3);scene.add(rim);
+const fill=new THREE.DirectionalLight(0xffeedd,.3);fill.position.set(-3,-1,2);scene.add(fill);
+let avatar=new THREE.Group();scene.add(avatar);
+const marks=new THREE.Group();scene.add(marks);
+
+const sm=(a,b,x)=>{const t=Math.min(1,Math.max(0,(x-a)/(b-a)));return t*t*(3-2*t)};
+const col=h=>new THREE.Color(h).convertSRGBToLinear();
+function deform(x,y,z,P){
+ let X=x*P.w,Y=y*P.h,Z=z*.95;
+ if(y<0){const k=Math.min(1,-y);X*=1-(1-P.jaw)*k*k;if(z<0)Z*=1-.18*k*k}
+ if(P.sq)X*=1+P.sq*Math.exp(-((y+.42)**2)/.06);
+ if(P.ch)X*=1+P.ch*Math.exp(-((y+.02)**2)/.04);
+ if(P.fh)X*=1-P.fh*sm(.2,.85,y);
+ if(!P.scan){if(y<-.55&&z>0)Z+=.06*sm(-.55,-.9,y)*z;if(y>-.1&&y<.35&&z>.3)Z+=.03*sm(.3,.9,z)}else if(z>0&&!P.raw)Z*=1-.07*sm(.15,.55,z)*(1-sm(.45,.7,y))
+ return new THREE.Vector3(X,Y,Z);
+}
+const surf=(dx,dy,P)=>deform(dx,dy,Math.sqrt(Math.max(0,1-dx*dx-dy*dy)),P);
+function surfZ(X,Y,P){ // head-surface depth at a front point (X,Y)
+ const yu=Math.max(-.999,Math.min(.999,Y/P.h)),r=Math.sqrt(1-yu*yu),sx=deform(r,yu,0,P).x/r,xu=X/sx;
+ if(xu*xu+yu*yu>=1)return null;return deform(xu,yu,Math.sqrt(1-xu*xu-yu*yu),P).z;
+}
+const noise=(x,y,z)=>Math.sin(9*x+1.3)*Math.sin(11*y+.7)*Math.sin(10*z+2.1)*.6+Math.sin(23*x+5)*Math.sin(19*y+1)*Math.sin(21*z+3)*.4;
+
+function hairAt(x,y,z,c){
+ const f=z/Math.sqrt(x*x+z*z+1e-6);
+ const yF=scan?scan.hairU:.5;let lim=f>=0?.12+(yF-.12)*f*f:.12-.67*Math.pow(-f,1.2);
+ if(c.fringe){let fr=c.fringe;if(st.cow&&st.cow.dir)fr+=.05*(st.cow.dir=="L"?x:-x);lim-=fr*sm(.55,.95,f)}
+ if(c.ls)lim-=c.ls*(1-Math.abs(f))*sm(-.5,.2,f)+c.ls*.6*sm(.3,.7,f)*(1-sm(.85,.98,f));
+ if(c.lb)lim-=c.lb*Math.max(0,-f);
+ const n=noise(x,y,z);
+ lim+=((c.tex||0)*1.4+.008)*n*sm(.5,.9,f);
+ {const k=sm(.55,.95,f);if(scan&&k>0)lim=Math.max(lim,lim+(scan.browU+.07+.02*n-lim)*k)}
+ const mask=sm(lim-.02,lim+.03,y);
+ const up=c.steep?sm(.22,.32,y):sm(-.1,.55,y);
+ let t=c.side+(c.top-c.side)*up;
+ if(c.fb)t+=c.fb*sm(.25,.9,f)*sm(.3,.8,y)*(1-sm(.85,1,y)*.3);
+ if(c.bv)t+=c.bv*Math.max(0,-f)*sm(.2,-.5,y);
+ if(c.tex)t+=c.tex*n*up;
+ if(c.curl)t+=c.curl*Math.abs(Math.sin(27*x)*Math.sin(25*y)*Math.sin(29*z))*up;
+ if(c.part!=null){let px=c.part;if(px&&st.crown&&st.crown.dir)px=Math.abs(px)*(st.crown.dir=="cw"?1:-1);t-=c.pd*Math.exp(-((x-px)**2)/.002)*sm(-.2,.5,z)*sm(.3,.7,y)}
+ if(c.ls||c.fringe)t=Math.max(t,mask>0?.035:t);
+ const off=mask>0?-.05+(t+.05)*mask:-.05;
+ const fd=(c.fade||0)*(1-up)*(1-sm(-.1,.35,y)*.5);
+ return{off,fd,n};
+}
+function headParams(){
+ const P={...FACES[st.face]};
+ if(scan){P.w=scan.w;P.h=scan.h;P.jaw=scan.jaw;P.sq=0;P.ch=0;P.fh=0;P.scan=1}
+ return P;
+}
+
+function build(){
+ scene.remove(avatar);avatar.traverse(o=>{if(o.geometry&&!o.userData.keep)o.geometry.dispose()});avatar=new THREE.Group();
+ const P=headParams(),c=CUTS.find(x=>x.id==st.cut);
+ if(scan&&scan.type=="head"){avatar=buildHeadScan(c);avatar.position.y=.15;scene.add(avatar);marks.position.y=.15;return}
+ const skin=new THREE.MeshStandardMaterial({color:col(st.skin),roughness:.62});
+ const hg=new THREE.SphereGeometry(1,96,72),hp=hg.attributes.position;
+ for(let i=0;i<hp.count;i++){const v=deform(hp.getX(i),hp.getY(i),hp.getZ(i),P);hp.setXYZ(i,v.x,v.y,v.z)}
+ hg.computeVertexNormals();avatar.add(new THREE.Mesh(hg,skin));
+ const g=new THREE.SphereGeometry(1,140,110),p=g.attributes.position,cols=new Float32Array(p.count*3);
+ const hc=col(st.hair),sc=col(st.skin),tmp=new THREE.Color();
+ for(let i=0;i<p.count;i++){
+  const x=p.getX(i),y=p.getY(i),z=p.getZ(i),h=hairAt(x,y,z,c),b=deform(x,y,z,P),nrm=b.clone().normalize();
+  b.addScaledVector(nrm,h.off);p.setXYZ(i,b.x,b.y,b.z);
+  tmp.copy(hc).multiplyScalar(.9+h.n*.12);tmp.lerp(sc.clone().multiplyScalar(.82),Math.min(.85,h.fd));
+  cols[i*3]=tmp.r;cols[i*3+1]=tmp.g;cols[i*3+2]=tmp.b;
+ }
+ g.setAttribute("color",new THREE.BufferAttribute(cols,3));g.computeVertexNormals();
+ const hairMesh=new THREE.Mesh(g,new THREE.MeshStandardMaterial({vertexColors:true,roughness:.88}));avatar.add(hairMesh);
+ for(const s of[-1,1]){const e=new THREE.Mesh(new THREE.SphereGeometry(1,24,18),skin);const p0=deform(s*.99,-.06,-.08,P);e.position.set(p0.x+s*.02,p0.y,p0.z);e.scale.set(.07,.2,.13);e.rotation.y=s*.25;avatar.add(e)}
+ let eyeL,eyeR,eyeZ;
+ if(scan){
+  avatar.add(scan.mesh);
+  eyeL=scan.eyeL;eyeR=scan.eyeR;eyeZ=scan.eyeZ;
+ }else{
+  const dark=new THREE.MeshStandardMaterial({color:0x2c2a2a,roughness:.3}),white=new THREE.MeshStandardMaterial({color:0xf4f1ee,roughness:.4});
+  const browM=new THREE.MeshStandardMaterial({color:col(st.hair).multiplyScalar(.75),roughness:.9});
+  for(const s of[-1,1]){
+   const ep=surf(s*.3,.1,P);
+   const w=new THREE.Mesh(new THREE.SphereGeometry(.075,20,16),white);w.position.copy(ep).add(new THREE.Vector3(0,0,-.03));w.scale.set(1,.62,.5);avatar.add(w);
+   const iris=new THREE.Mesh(new THREE.SphereGeometry(.036,16,12),dark);iris.position.copy(ep).add(new THREE.Vector3(0,0,.006));iris.scale.set(1,1,.4);avatar.add(iris);
+   const bp=surf(s*.3,.25,P);const br=new THREE.Mesh(new THREE.BoxGeometry(.24,.035,.04),browM);br.position.copy(bp).add(new THREE.Vector3(0,0,.01));br.rotation.z=s*-.06;br.rotation.y=s*.3;avatar.add(br);
+  }
+  const np=surf(0,-.13,P);const nose=new THREE.Mesh(new THREE.SphereGeometry(1,24,18),skin);nose.position.copy(np).add(new THREE.Vector3(0,.02,.02));nose.scale.set(.1,.2,.12);avatar.add(nose);
+  const mp=surf(0,-.43,P);const lip=new THREE.Mesh(new THREE.SphereGeometry(1,20,12),new THREE.MeshStandardMaterial({color:col(st.skin).lerp(new THREE.Color(0x9a4a3c),.35),roughness:.6}));lip.position.copy(mp);lip.scale.set(.15,.035,.05);avatar.add(lip);
+  eyeL=new THREE.Vector3(-.31,.1,0);eyeR=new THREE.Vector3(.31,.1,0);eyeZ=Math.max(surf(.3,.1,P).z,surf(0,.1,P).z)+.07;
+ }
+ if(st.gl!="none"){
+  const gm=new THREE.MeshStandardMaterial({color:st.gl=="thin"?0x9a9a9a:0x141414,roughness:.35,metalness:st.gl=="thin"?.8:.1});
+  const th=st.gl=="thick"?.04:.016,gz=eyeZ;
+  const span=Math.abs(eyeR.x-eyeL.x),W=Math.min(.42,span*.62),H=W*.7;
+  if(scan){
+   for(const [s,o] of[[-1,scan.outL],[1,scan.outR]]){
+    const ear=deform(s*.97,.06,-.1,P);const a=new THREE.Vector3(o.x+s*.09,o.y+.01,o.z+.03),bpt=new THREE.Vector3(ear.x+s*.03,ear.y+.06,ear.z);
+    const len=a.distanceTo(bpt),tm=new THREE.Mesh(new THREE.BoxGeometry(th*.8,th*1.2,len),gm);tm.position.copy(a).add(bpt).multiplyScalar(.5);tm.lookAt(bpt);avatar.add(tm);
+   }
+  }else{
+  for(const [s,e] of[[-1,eyeL],[1,eyeR]]){
+   const cx=e.x,cy=e.y;
+   if(st.gl=="round"){const r=new THREE.Mesh(new THREE.TorusGeometry(W*.42,th*.6,10,40),gm);r.position.set(cx,cy,gz);avatar.add(r)}
+   else{for(const[w,h,x,y]of[[W+th,th,0,H/2],[W+th,th,0,-H/2],[th,H,W/2,0],[th,H,-W/2,0]]){const b=new THREE.Mesh(new THREE.BoxGeometry(w,h,th),gm);b.position.set(cx+x,cy+y,gz);avatar.add(b)}}
+   const ear=deform(s*.97,.06,-.1,P);const a=new THREE.Vector3(cx+s*W/2,cy+H*.3,gz),bpt=new THREE.Vector3(ear.x+s*.03,ear.y+.06,ear.z);
+   const len=a.distanceTo(bpt),tm=new THREE.Mesh(new THREE.BoxGeometry(th*.8,th,len),gm);tm.position.copy(a).add(bpt).multiplyScalar(.5);tm.lookAt(bpt);avatar.add(tm);
+  }
+  const br=new THREE.Mesh(new THREE.BoxGeometry(Math.max(.04,span-W-th),th*.8,th),gm);br.position.set((eyeL.x+eyeR.x)/2,eyeL.y+H*.2,gz);avatar.add(br);
+  }
+ }
+ const neck=new THREE.Mesh(new THREE.CylinderGeometry(.36,.42,1.1,32),skin);neck.position.set(0,-1.15*P.h/1.05,-.12);avatar.add(neck);
+ const shirt=new THREE.MeshStandardMaterial({color:0xf3f3f0,roughness:.9});
+ const sh=new THREE.Mesh(new THREE.SphereGeometry(1,40,24),shirt);sh.position.set(0,neck.position.y-1,-.12);sh.scale.set(1.9,.75,.9);avatar.add(sh);
+ const collar=new THREE.Mesh(new THREE.TorusGeometry(.43,.05,10,36),shirt);collar.position.set(0,neck.position.y-.4,-.12);collar.rotation.x=Math.PI/2;avatar.add(collar);
+ avatar.position.y=.15;scene.add(avatar);
+ avatar.userData.pick=[hairMesh,avatar.children[0]];
+ marks.position.y=.15;
+}
+
+// ---------- face scan ----------
+let fm=null;
+const TRI=(()=>{
+ const E=window.FACEMESH_TESSELATION;if(!E)return null;
+ const adj=new Map();for(const[a,b]of E){if(!adj.has(a))adj.set(a,new Set());if(!adj.has(b))adj.set(b,new Set());adj.get(a).add(b);adj.get(b).add(a)}
+ const out=[],seen=new Set();
+ for(const[a,b]of E){for(const c of adj.get(a)){if(c!==b&&adj.get(b).has(c)){const k=[a,b,c].sort((u,v)=>u-v).join(",");if(!seen.has(k)){seen.add(k);out.push([a,b,c])}}}}
+ return out;
+})();
+async function getMesh(){
+ if(fm)return fm;
+ if(!window.FaceMesh)throw new Error("Face scanner didn't load");
+ setStatus("Loading the face scanner (about 10 MB, first time only)…");
+ if(!window.__MPFILES)await new Promise((res,rej)=>{const s=document.createElement("script");s.src="mp/mp_assets.js";s.onload=res;s.onerror=()=>rej(new Error("Face scanner files didn't load. Check your connection."));document.head.append(s)});
+ fm=new FaceMesh({locateFile:f=>"mp/"+f});
+ fm.setOptions({maxNumFaces:1,refineLandmarks:false,minDetectionConfidence:.5,minTrackingConfidence:.5,selfieMode:false});
+ await fm.initialize();return fm;
+}
+function detect(canvas){return new Promise(async(res,rej)=>{try{const m=await getMesh();m.onResults(r=>res(r));await m.send({image:canvas})}catch(e){rej(e)}})}
+function avgColor(ctx,x,y,r){
+ const d=ctx.getImageData(Math.max(0,x-r),Math.max(0,y-r),r*2+1,r*2+1).data;let R=0,G=0,B=0,n=0;
+ for(let i=0;i<d.length;i+=4){R+=d[i];G+=d[i+1];B+=d[i+2];n++}
+ const h=v=>Math.round(Math.min(255,v/n)).toString(16).padStart(2,"0");return"#"+h(R)+h(G)+h(B);
+}
+function classify(L,J,F){
+ if(L>=1.24)return"long";
+ if(F>J+.13)return"heart";
+ if(J>=.9)return L<1.1?"round":"square";
+ if(L<1.08&&J>=.8)return"round";
+ if(F<.86&&J<.82)return"diamond";
+ return"oval";
+}
+async function runScan(file){
+ const bmp=await createImageBitmap(file);
+ const k=Math.min(1,1024/Math.max(bmp.width,bmp.height)),W=Math.round(bmp.width*k),H=Math.round(bmp.height*k);
+ const cvs=document.createElement("canvas");cvs.width=W;cvs.height=H;const ctx=cvs.getContext("2d");
+ const raw=document.createElement("canvas");raw.width=W;raw.height=H;raw.getContext("2d").drawImage(bmp,0,0,W,H);
+ const lumData=raw.getContext("2d").getImageData(0,0,W,H).data;let lum=0;for(let i=0;i<lumData.length;i+=40)lum+=.3*lumData[i]+.59*lumData[i+1]+.11*lumData[i+2];lum/=lumData.length/40;
+ const boost=Math.max(1,Math.min(1.7,125/Math.max(lum,1)));
+ ctx.filter=`brightness(${boost.toFixed(2)}) contrast(1.05) saturate(1.05)`;ctx.drawImage(bmp,0,0,W,H);ctx.filter="none";
+ setStatus("Scanning your face…");
+ const r=await detect(cvs);
+ const lm=r&&r.multiFaceLandmarks&&r.multiFaceLandmarks[0];
+ if(!lm)throw new Error("No face found. Face the camera straight on, in brighter light, and try again.");
+ const V=i=>new THREE.Vector3(lm[i].x*W,-lm[i].y*H,-lm[i].z*W);
+ const d=(a,b)=>V(a).distanceTo(V(b));
+ const cheek=d(234,454),len=d(10,152),jaw=d(172,397),fore=d(54,284);
+ const L=len/cheek,J=jaw/cheek,F=fore/cheek;
+ const shape=classify(L,J,F);
+ // local frame
+ const c0=V(234).add(V(454)).multiplyScalar(.5);
+ const xa=V(454).sub(V(234)).normalize();
+ const ya0=V(10).sub(V(152)).normalize();
+ const za=new THREE.Vector3().crossVectors(xa,ya0).normalize();
+ const ya=new THREE.Vector3().crossVectors(za,xa).normalize();
+ const w=.8,s=(2*w*.96)/cheek;
+ const loc=lm.map((_,i)=>{const p=V(i).sub(c0);return new THREE.Vector3(p.dot(xa)*s,p.dot(ya)*s,p.dot(za)*s)});
+ if(loc[1].z<0)loc.forEach(p=>{p.z=-p.z});
+ const yOff=-.04;loc.forEach(p=>{p.y+=yOff});
+ const chinY=loc[152].y;
+ const P={w,h:Math.max(.95,Math.min(1.35,-chinY/.9)),jaw:Math.max(.55,Math.min(1,.15+.95*J)),scan:1};
+ // seat forehead on head surface
+ const fz=surfZ(loc[151].x,loc[151].y,P);const zOff=(fz==null?.9:fz)-loc[151].z;
+ loc.forEach(p=>{p.z+=zOff;const sz=surfZ(p.x,p.y,P);if(sz!=null&&p.z<sz+.02)p.z=sz+.02});
+ // fill eye and mouth holes with a fan around a centre point
+ const RINGS=[[33,7,163,144,145,153,154,155,133,173,157,158,159,160,161,246],[263,249,390,373,374,380,381,382,362,398,384,385,386,387,388,466],[78,95,88,178,87,14,317,402,318,324,308,415,310,311,312,13,82,81,80,191]];
+ const uvs=lm.map(q=>[q.x,1-q.y]),tris=TRI.slice();
+ for(const ring of RINGS){
+  const cI=loc.length,cp=new THREE.Vector3(),cu=[0,0];
+  ring.forEach(i=>{cp.add(loc[i]);cu[0]+=uvs[i][0];cu[1]+=uvs[i][1]});
+  cp.multiplyScalar(1/ring.length);cu[0]/=ring.length;cu[1]/=ring.length;cp.z-=.005;
+  loc.push(cp);uvs.push(cu);
+  ring.forEach((i,k)=>tris.push([i,ring[(k+1)%ring.length],cI]));
+ }
+ const pos=new Float32Array(loc.length*3),uv=new Float32Array(loc.length*2);
+ loc.forEach((p,i)=>{pos.set([p.x,p.y,p.z],i*3);uv.set(uvs[i],i*2)});
+ const idx=[];
+ for(const[a,b,cc]of tris){const A=loc[a],B=loc[b],C=loc[cc];const n=new THREE.Vector3().crossVectors(B.clone().sub(A),C.clone().sub(A));if(n.z>=0)idx.push(a,b,cc);else idx.push(a,cc,b)}
+ const geo=new THREE.BufferGeometry();geo.setAttribute("position",new THREE.BufferAttribute(pos,3));geo.setAttribute("uv",new THREE.BufferAttribute(uv,2));geo.setIndex(idx);geo.computeVertexNormals();
+ const tex=new THREE.CanvasTexture(cvs);tex.encoding=THREE.sRGBEncoding;tex.anisotropy=4;
+ const mat=new THREE.MeshStandardMaterial({map:tex,roughness:.75,emissive:new THREE.Color(0xffffff),emissiveMap:tex,emissiveIntensity:.25,side:THREE.DoubleSide});
+ const mesh=new THREE.Mesh(geo,mat);mesh.userData.keep=1;
+ const eyeC=(a,b)=>loc[a].clone().add(loc[b]).multiplyScalar(.5);
+ const eyeL=eyeC(33,133),eyeR=eyeC(362,263);
+ const eyeZ=Math.max(loc[6].z,loc[168].z,eyeL.z,eyeR.z)+.08;
+ // skin + hair colour from the photo
+ const px=i=>[Math.round(lm[i].x*W),Math.round(lm[i].y*H)];
+ const sk1=avgColor(ctx,...px(50),6),sk2=avgColor(ctx,...px(280),6);
+ const mix=(a,b)=>{const A=new THREE.Color(a),B=new THREE.Color(b);return"#"+A.lerp(B,.5).getHexString()};
+ {const c=new THREE.Color(mix(sk1,sk2));c.offsetHSL(0,-.05,.04);skinCustom="#"+c.getHexString()}
+ const top=px(10),up=Math.round(len*.12);
+ {const c=new THREE.Color(avgColor(ctx,top[0],Math.max(4,top[1]-up),Math.max(4,Math.round(cheek*.06))));c.offsetHSL(0,-.15,-.06);hairCustom="#"+c.getHexString()}
+ const browY=Math.max(loc[105].y,loc[334].y,loc[66].y,loc[296].y);
+ scan={type:"selfie",mesh,eyeL,eyeR,eyeZ,w:P.w,h:P.h,jaw:P.jaw,L,J,F,shape,cvs,browU:browY/P.h,hairU:Math.min(.62,Math.max(browY/P.h+.12,loc[10].y/P.h+.02)),outL:loc[33].clone(),outR:loc[263].clone()};
+ st.face=shape;st.skin=skinCustom;st.hair=hairCustom;
+ return scan;
+}
+function showMeas(){
+ $("#measBox").classList.remove("hidden");
+ const m=[[scan.L.toFixed(2)+"×","Face length ÷ width"],[Math.round(scan.J*100)+"%","Jaw ÷ cheek width"],[Math.round(scan.F*100)+"%","Forehead ÷ cheek width"]];
+ $("#meas").innerHTML=m.map(([b,s])=>`<div><b>${b}</b><span>${s}</span></div>`).join("");
+}
+
+// ---------- AI (Claude) ----------
+let sample=null;
+(async()=>{try{if(window.claude&&claude.use)sample=await claude.use("sample")}catch(e){sample=null}})();
+async function aiRead(){
+ if(!scan)return;
+ let ok=false;if(sample){try{ok=!!(await sample.limits()).images}catch(e){}}
+ const server=!ok&&location.protocol.startsWith("http")&&!/claude/.test(location.hostname);
+ if(!ok&&!server)return;
+ const blob=await new Promise(r=>scan.cvs.toBlob(r,"image/jpeg",.85));
+ $("#aiNote").textContent="AI is reading your hair and glasses…";
+ try{
+  const r=server?await (async()=>{const b64=await new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>res(String(fr.result).split(",")[1]);fr.onerror=rej;fr.readAsDataURL(blob)});
+   const resp=await fetch("/api/hair3d",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({image:b64,shape:scan.shape,L:scan.L,J:scan.J,cuts:CUTS.map(c=>c.n)})});
+   const j=await resp.json().catch(()=>({}));if(!resp.ok)throw{message:j.error||"server error"};return j})():await sample.json(`You are an experienced hairstylist. From this selfie, and knowing the face scan measured a ${scan.shape} face (length/width ${scan.L.toFixed(2)}, jaw/cheek ${scan.J.toFixed(2)}), reply with ONLY JSON:
+{"hairHex":"#rrggbb natural dry hair colour","type":"s|w|c|k" (straight, wavy, curly, coily),"hl":"full|slight|rec" (hairline),"gl":"none|thick|thin|round" (glasses: thick rectangular/bold, thin wire, round),"picks":[3-4 names from: ${CUTS.map(c=>c.n).join("; ")}, best first],"pickWhy":{"<name>":"one short sentence why it suits this person"},"notes":"two short friendly sentences about their hair that matter for the cut"}
+Always commit to an option. Don't comment on attractiveness, age, weight, skin or ethnicity.`,{images:[blob],modelTier:"default"});
+  if(typeof r.hairHex=="string"&&/^#[0-9a-f]{6}$/i.test(r.hairHex)){hairCustom=r.hairHex;st.hair=r.hairHex;swatches()}
+  if(["s","w","c","k"].includes(r.type))st.type=r.type;
+  if(["full","slight","rec"].includes(r.hl))st.hl=r.hl;
+  if(GL.some(g=>g[0]==r.gl))st.gl=r.gl;
+  aiPicks=(Array.isArray(r.picks)?r.picks:[]).filter(n=>CUTS.some(c=>c.n==n)).slice(0,4);
+  aiWhy=r.pickWhy&&typeof r.pickWhy=="object"?r.pickWhy:{};
+  $("#aiNote").textContent=typeof r.notes=="string"?r.notes:"";
+  rank();st.cut=ranked[0].c.id;syncUI();build();
+  setStatus(`Done. Your best match is the ${ranked[0].c.n}. Spin the head to check the sides and back, then mark your crown swirl below.`);
+ }catch(e){$("#aiNote").textContent=e&&e.code=="not_granted"?"AI wasn't allowed, so the ranking uses your face scan only.":"The AI couldn't read your hair this time; the ranking uses your face scan only."}
+}
+
+$("#scanIn").onchange=async e=>{
+ const f=e.target.files[0];if(!f)return;$("#scanTxt").textContent="Scanning…";
+ try{
+  await runScan(f);
+  swatches();rank();st.cut=ranked[0].c.id;syncUI();build();showMeas();view("front");
+  $("#hint").textContent="Your scanned face · hair, skull and ears are estimated";
+  setStatus(`Scanned: ${FACES[scan.shape].n.toLowerCase()} face, ${scan.L.toFixed(2)}× longer than wide. ${sample?"Reading your hair next…":"Best match so far: "+ranked[0].c.n+"."}`);
+  aiRead();
+ }catch(err){setStatus((err&&err.message)||"Scan failed. Try another selfie.")}
+ $("#scanTxt").textContent="Scan again";e.target.value="";
+};
+
+// ---------- growth marks ----------
+let markMode=null;
+const ray=new THREE.Raycaster(),ptr=new THREE.Vector2();
+function placeMark(kind,p){
+ marks.children.filter(m=>m.userData.kind==kind).forEach(m=>marks.remove(m));
+ const g=new THREE.Group();g.userData.kind=kind;
+ const m=new THREE.MeshStandardMaterial({color:kind=="crown"?0xff4a2a:0x2a7bff,roughness:.4,emissive:kind=="crown"?0x551100:0x001a55});
+ const ring=new THREE.Mesh(new THREE.TorusGeometry(.07,.016,8,24,Math.PI*1.6),m);g.add(ring);
+ const dot=new THREE.Mesh(new THREE.SphereGeometry(.025,12,10),m);g.add(dot);
+ g.position.copy(p);g.lookAt(p.clone().multiplyScalar(2));marks.add(g);
+}
+cv.addEventListener("pointerdown",e=>{cv._d=[e.clientX,e.clientY]});
+cv.addEventListener("pointerup",e=>{
+ if(!markMode||!cv._d)return;if(Math.hypot(e.clientX-cv._d[0],e.clientY-cv._d[1])>8)return;
+ const r=cv.getBoundingClientRect();ptr.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);
+ ray.setFromCamera(ptr,cam);const hit=ray.intersectObjects(avatar.userData.pick||[],false)[0];if(!hit)return;
+ const p=hit.point.clone();p.y-=.15;
+ if(markMode=="crown")st.crown={p,dir:st.crown&&st.crown.dir,high:p.y>.75*headParams().h};
+ else st.cow={p,dir:st.cow&&st.cow.dir};
+ placeMark(markMode,p);markMode=null;$("#markbar").classList.add("hidden");ctl.enableRotate=true;syncUI();build();
+});
+function startMark(kind){
+ markMode=kind;ctl.autoRotate=false;
+ $("#markbar").textContent=kind=="crown"?"Tap your crown swirl on the head (use Back or Top view).":"Tap where your front cowlick is.";
+ $("#markbar").classList.remove("hidden");view(kind=="crown"?"top":"front");$("#stage").scrollIntoView({behavior:"smooth",block:"center"});
+}
+$("#mkCrown").onclick=()=>startMark("crown");
+$("#mkCow").onclick=()=>startMark("cow");
+$("#mkClear").onclick=()=>{st.crown=null;st.cow=null;marks.clear();syncUI();build()};
+
+const VIEW={front:[0,.25,5.6],side:[5.6,.25,0],back:[0,.4,-5.6],top:[0,5.2,1.6]};
+let anim=null;
+function frame(){ // fit the camera to a big imported scan
+ const hs=scan&&scan.type=="head";const k=hs?scan.view:1,ty=hs?scan.ty:-.05;
+ ctl.target.set(0,ty,0);ctl.maxDistance=9*k;ctl.minDistance=2.6*k;return{k,ty};
+}
+function view(v){
+ document.querySelectorAll("#views [data-v]").forEach(b=>{if(b.dataset.v!="spin")b.setAttribute("aria-pressed",b.dataset.v==v)});
+ const{k,ty}=frame(),o=VIEW[v];
+ const from=cam.position.clone(),to=new THREE.Vector3(o[0]*k,ty+(o[1]+.05)*k,o[2]*k),t0=performance.now(),reduce=matchMedia("(prefers-reduced-motion:reduce)").matches;
+ anim=tt=>{const k=reduce?1:Math.min(1,(tt-t0)/550),e=k*k*(3-2*k);cam.position.lerpVectors(from,to,e);if(k>=1)anim=null};
+}
+$("#views").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;
+ if(b.dataset.v=="spin"){ctl.autoRotate=!ctl.autoRotate;b.setAttribute("aria-pressed",ctl.autoRotate);return}
+ ctl.autoRotate=false;$('[data-v=spin]').setAttribute("aria-pressed",false);view(b.dataset.v)});
+document.addEventListener("click",e=>{
+ const b=e.target.closest("button[data-k]");if(b){st[b.dataset.k]=b.dataset.v;if(b.dataset.k=="cur"&&scan&&scan.type=="head")flattenScan();if(b.dataset.k=="face"&&scan)scan.shape=b.dataset.v;syncUI();build();return}
+ const g=e.target.closest("button[data-g]");if(g&&st[g.dataset.g]){st[g.dataset.g].dir=g.dataset.v;syncUI();build()}
+});
+// ---------- full 3D head scan import (KIRI Engine, Polycam…) ----------
+const CUR={short:.03,medium:.08,long:.15};
+function limNat(f,hU){return f>=0?.12+(hU-.12)*f*f:.12-.67*Math.pow(-f,1.2)}
+function makeGrid(pts,center){
+ const NU=128,NV=64,R=new Float32Array(NU*NV);
+ for(const p of pts){const dx=p[0]-center.x,dy=p[1]-center.y,dz=p[2]-center.z,r=Math.hypot(dx,dy,dz);if(r<1e-6)continue;
+  const u=Math.floor((Math.atan2(dx,dz)+Math.PI)/(2*Math.PI)*NU)%NU,v=Math.min(NV-1,Math.max(0,Math.floor((dy/r+1)/2*NV)));const i=v*NU+u;if(r>R[i])R[i]=r}
+ for(let pass=0;pass<80;pass++){let empty=0;const C=R.slice();
+  for(let v=0;v<NV;v++)for(let u=0;u<NU;u++){const i=v*NU+u;if(C[i])continue;let s=0,n=0;
+   for(const[du,dv]of[[1,0],[-1,0],[0,1],[0,-1]]){const vv=v+dv;if(vv<0||vv>=NV)continue;const j=vv*NU+(u+du+NU)%NU;if(C[j]){s+=C[j];n++}}
+   if(n)R[i]=s/n;else empty++}
+  if(!empty)break}
+ for(let pass=0;pass<2;pass++){const C=R.slice();for(let v=0;v<NV;v++)for(let u=0;u<NU;u++){let m=C[v*NU+u];for(let du=-2;du<=2;du++)m=Math.min(m,C[v*NU+(u+du+NU)%NU]);R[v*NU+u]=m}}
+ {const C=R.slice();for(let v=0;v<NV;v++)for(let u=0;u<NU;u++){let s=0,n=0;for(let dv=-1;dv<=1;dv++)for(let du=-1;du<=1;du++){const vv=v+dv;if(vv<0||vv>=NV)continue;s+=C[vv*NU+(u+du+NU)%NU];n++}R[v*NU+u]=s/n}}
+ return(x,y,z)=>{ // bilinear lookup for a unit direction
+  const fu=((Math.atan2(x,z)+Math.PI)/(2*Math.PI))*NU-.5,fv=Math.min(NV-1.001,Math.max(0,(y+1)/2*NV-.5));
+  const u0=Math.floor(fu),v0=Math.floor(fv),a=fu-u0,b=fv-v0,U=q=>(q%NU+NU)%NU,g=(u,v)=>R[v*NU+U(u)];
+  return(g(u0,v0)*(1-a)+g(u0+1,v0)*a)*(1-b)+(g(u0,v0+1)*(1-a)+g(u0+1,v0+1)*a)*b};
+}
+function hairNow(x,y,z){
+ if(!scan||scan.type!="head")return 0;
+ const f=z/Math.sqrt(x*x+z*z+1e-6),m=sm(limNat(f,scan.hairU)-.03,limNat(f,scan.hairU)+.05,y);
+ return CUR[st.cur||"medium"]*m*(.35+.65*sm(-.1,.6,y));
+}
+const scalp=(x,y,z)=>scan.R(x,y,z)-hairNow(x,y,z);
+function flattenScan(){
+ const c=scan.center,v=new THREE.Vector3();
+ for(const{geo,orig}of scan.geos){
+  const p=geo.attributes.position;
+  for(let i=0;i<p.count;i++){
+   v.set(orig[i*3]-c.x,orig[i*3+1]-c.y,orig[i*3+2]-c.z);const r=v.length();
+   if(r<1e-6){p.setXYZ(i,orig[i*3],orig[i*3+1],orig[i*3+2]);continue}
+   v.multiplyScalar(1/r);
+   const f=v.z/Math.sqrt(v.x*v.x+v.z*v.z+1e-6),m=sm(limNat(f,scan.hairU)-.03,limNat(f,scan.hairU)+.05,v.y);
+   let r2=r;if(m>.01){const t=scalp(v.x,v.y,v.z)-.012;if(r>t)r2=r+(t-r)*m}
+   p.setXYZ(i,c.x+v.x*r2,c.y+v.y*r2,c.z+v.z*r2);
+  }
+  p.needsUpdate=true;geo.computeVertexNormals();
+ }
+}
+function buildHeadScan(c){
+ const av=new THREE.Group();av.add(scan.group);
+ const g=new THREE.SphereGeometry(1,160,120),p=g.attributes.position,cols=new Float32Array(p.count*3);
+ const hc=col(st.hair),sc=col(st.skin),tmp=new THREE.Color(),C=scan.center;
+ for(let i=0;i<p.count;i++){
+  const x=p.getX(i),y=p.getY(i),z=p.getZ(i),h=hairAt(x,y,z,c),r=scalp(x,y,z)+h.off;
+  p.setXYZ(i,C.x+x*r,C.y+y*r,C.z+z*r);
+  tmp.copy(hc).multiplyScalar(.9+h.n*.12);tmp.lerp(sc.clone().multiplyScalar(.82),Math.min(.85,h.fd));
+  cols[i*3]=tmp.r;cols[i*3+1]=tmp.g;cols[i*3+2]=tmp.b;
+ }
+ g.setAttribute("color",new THREE.BufferAttribute(cols,3));g.computeVertexNormals();
+ const hairMesh=new THREE.Mesh(g,new THREE.MeshStandardMaterial({vertexColors:true,roughness:.88}));av.add(hairMesh);
+ av.userData.pick=[hairMesh,...scan.group.children];
+ return av;
+}
+async function importScan(fileList){
+ if(!THREE.GLTFLoader||!THREE.OBJLoader)throw new Error("The 3D file loaders didn't load. Check your connection and reload.");
+ setStatus("Opening your 3D scan…");
+ const out=[];
+ for(const f of fileList){
+  if(/\.zip$/i.test(f.name)){
+   if(!window.JSZip)throw new Error("Zip support didn't load. Unzip the scan and pick its files instead.");
+   const z=await JSZip.loadAsync(f);
+   for(const[name,e]of Object.entries(z.files)){if(e.dir)continue;const base=name.split("/").pop();if(!base||base.startsWith(".")||name.includes("__MACOSX"))continue;out.push(new File([await e.async("blob")],base))}
+  }else out.push(f);
+ }
+ const urls=new Map(out.map(f=>[f.name.toLowerCase(),URL.createObjectURL(f)]));
+ const find=re=>out.find(f=>re.test(f.name));
+ const main=find(/\.glb$/i)||find(/\.gltf$/i)||find(/\.obj$/i);
+ if(!main)throw new Error("Pick the .glb (best), .obj or .zip file your scanner app exported.");
+ const mgr=new THREE.LoadingManager();
+ mgr.setURLModifier(u=>{const b=decodeURIComponent(u.split(/[\\/]/).pop().split("?")[0]).toLowerCase();return urls.get(b)||u});
+ const isG=/\.gl(b|tf)$/i.test(main.name),mu=urls.get(main.name.toLowerCase());
+ let root;
+ if(isG)root=(await new THREE.GLTFLoader(mgr).loadAsync(mu)).scene;
+ else{const mtl=find(/\.mtl$/i),ol=new THREE.OBJLoader(mgr);if(mtl&&THREE.MTLLoader){const m=await new THREE.MTLLoader(mgr).loadAsync(urls.get(mtl.name.toLowerCase()));m.preload();ol.setMaterials(m)}root=await ol.loadAsync(mu)}
+ const img=find(/\.(jpe?g|png|webp)$/i);let tex=null;
+ if(img){tex=await new THREE.TextureLoader().loadAsync(urls.get(img.name.toLowerCase()));tex.encoding=THREE.sRGBEncoding;tex.flipY=!isG}
+ let meshes=0;
+ root.traverse(o=>{if(!o.isMesh)return;meshes++;const ms=Array.isArray(o.material)?o.material:[o.material];
+  const nm=ms.map(m=>{const map=(m&&m.map)||(tex&&o.geometry.attributes.uv?tex:null),vc=!!o.geometry.attributes.color&&!map;
+   if(map)map.encoding=THREE.sRGBEncoding;
+   return new THREE.MeshStandardMaterial({map,vertexColors:vc,color:map||vc?0xffffff:0xd9b49b,roughness:.8,side:THREE.DoubleSide})});
+  o.material=Array.isArray(o.material)?nm:nm[0]});
+ if(!meshes)throw new Error("That file has no mesh in it. Export the scan as a textured mesh (GLB or OBJ), not a point cloud or splat.");
+ root.updateMatrixWorld(true);
+ const box=new THREE.Box3().setFromObject(root),sz=box.getSize(new THREE.Vector3()),ctr=box.getCenter(new THREE.Vector3()),k=2/Math.max(sz.x,sz.y,sz.z);
+ const pivot=new THREE.Group(),inner=new THREE.Group();inner.add(root);inner.scale.setScalar(k);inner.position.copy(ctr).multiplyScalar(-k);pivot.add(inner);
+ // render it from many angles and look for the face
+ const oc=document.createElement("canvas");oc.width=oc.height=640;
+ const orr=new THREE.WebGLRenderer({canvas:oc,antialias:true,preserveDrawingBuffer:true});orr.outputEncoding=THREE.sRGBEncoding;orr.setClearColor(0xbfc4c2,1);
+ const sc2=new THREE.Scene();sc2.add(new THREE.AmbientLight(0xffffff,.85));const dl=new THREE.DirectionalLight(0xffffff,.35);dl.position.set(0,1,3);sc2.add(dl);sc2.add(pivot);
+ const c2=new THREE.PerspectiveCamera(30,1,.01,50);c2.position.set(0,0,4.6);c2.lookAt(0,0,0);
+ const UPS=[[0,0,0],[-Math.PI/2,0,0],[Math.PI/2,0,0],[0,0,Math.PI/2],[0,0,-Math.PI/2],[Math.PI,0,0]];
+ const tryView=async(q,zoom)=>{pivot.quaternion.copy(q);c2.position.set(0,zoom?zoom.y:0,zoom?zoom.d:4.6);c2.lookAt(0,zoom?zoom.y:0,0);orr.render(sc2,c2);
+  const r=await detect(oc);const lm=r&&r.multiFaceLandmarks&&r.multiFaceLandmarks[0];if(!lm)return null;
+  if(lm[152].y<=lm[10].y)return null;
+  const D=(a,b)=>Math.hypot(lm[a].x-lm[b].x,lm[a].y-lm[b].y),w=D(234,454);
+  return{lm,sym:Math.abs(D(1,234)-D(1,454))/w,size:w}};
+ let best=null,n=0;
+ outer:for(const e of UPS){const qb=new THREE.Quaternion().setFromEuler(new THREE.Euler(...e));
+  for(let i=0;i<8;i++){n++;setStatus(`Looking for your face in the scan… (view ${n})`);
+   const q=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),i*Math.PI/4).multiply(qb);
+   const res=await tryView(q);if(res&&(!best||res.sym<best.sym))best={...res,q};
+   if(best&&best.sym<.08)break outer}
+  if(best)break}
+ if(!best)throw new Error("Couldn't find a face in the scan. Make sure the face is fully scanned and the scan has its colour texture.");
+ for(const a of[-.26,-.13,.13,.26]){const q=new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0,1,0),a).multiply(best.q);const res=await tryView(q);if(res&&res.sym<best.sym)best={...res,q}}
+ // zoom onto the face for sharper landmarks
+ pivot.quaternion.copy(best.q);
+ const fy=-(((best.lm[10].y+best.lm[152].y)/2)*2-1)*Math.tan(Math.PI/12)*4.6,fd=Math.max(1.4,4.6*best.size/.42);
+ const zoomed=await tryView(best.q,{y:fy,d:fd});
+ const use=zoomed||best,zv=zoomed?{y:fy,d:fd}:null;
+ pivot.quaternion.copy(best.q);c2.position.set(0,zv?zv.y:0,zv?zv.d:4.6);c2.lookAt(0,zv?zv.y:0,0);c2.updateMatrixWorld();orr.render(sc2,c2);pivot.updateMatrixWorld(true);
+ const ray=new THREE.Raycaster(),ANCH=[1,4,6,9,151,168,33,133,263,362,61,291,199,152,13,14],IDS=[1,6,10,33,50,54,66,105,151,152,168,172,234,263,280,284,296,334,397,454],P={};
+ // FaceMesh gives a consistent 3D face; anchor its scale and position with rays at well-covered central points
+ const fv=id=>new THREE.Vector3(use.lm[id].x-.5,-(use.lm[id].y-.5),-use.lm[id].z);
+ const pairs=[];
+ for(const id of ANCH){ray.setFromCamera(new THREE.Vector2(use.lm[id].x*2-1,-(use.lm[id].y*2-1)),c2);const hit=ray.intersectObject(pivot,true)[0];if(hit)pairs.push([fv(id),hit.point.clone()])}
+ if(pairs.length<6)throw new Error("The face in the scan has holes. Rescan with the face fully covered.");
+ const fm0=new THREE.Vector3(),pm0=new THREE.Vector3();pairs.forEach(([f,q])=>{fm0.add(f);pm0.add(q)});fm0.multiplyScalar(1/pairs.length);pm0.multiplyScalar(1/pairs.length);
+ let num=0,den=0;pairs.forEach(([f,q])=>{const a=f.clone().sub(fm0),b=q.clone().sub(pm0);num+=a.x*b.x+a.y*b.y;den+=a.x*a.x+a.y*a.y});
+ const ak=num/den;
+ // depth scale from the same pairs (FaceMesh z is roughly in x units)
+ let zn=0,zd=0;pairs.forEach(([f,q])=>{const a=f.z-fm0.z,b=q.z-pm0.z;zn+=a*b;zd+=a*a});const az=zd>1e-9?Math.max(ak*.5,Math.min(ak*1.5,zn/zd)):ak;
+ for(const id of IDS){const f=fv(id).sub(fm0);P[id]=new THREE.Vector3(f.x*ak,f.y*ak,f.z*az).add(pm0)}
+ // map the scan into the viewer's head coordinates
+ const c0=P[234].clone().add(P[454]).multiplyScalar(.5),xa=P[454].clone().sub(P[234]).normalize(),ya0=P[10].clone().sub(P[152]).normalize();
+ const za=new THREE.Vector3().crossVectors(xa,ya0).normalize(),ya=new THREE.Vector3().crossVectors(za,xa).normalize();
+ const s=(2*.8*.96)/P[454].distanceTo(P[234]);
+ const M=new THREE.Matrix4().makeTranslation(0,-.04,.2).multiply(new THREE.Matrix4().makeScale(s,s,s)).multiply(new THREE.Matrix4().makeBasis(xa,ya,za).transpose()).multiply(new THREE.Matrix4().makeTranslation(-c0.x,-c0.y,-c0.z));
+ const L={};for(const id in P)L[id]=P[id].clone().applyMatrix4(M);
+ if(L[1].z<L[234].z)throw new Error("The scan came out mirrored or inside-out. Try exporting it again as GLB.");
+ const group=new THREE.Group(),geos=[],pts=[];
+ sc2.updateMatrixWorld(true);
+ pivot.traverse(o=>{if(!o.isMesh)return;
+  const geo=o.geometry.clone().applyMatrix4(new THREE.Matrix4().multiplyMatrices(M,o.matrixWorld));
+  const mesh=new THREE.Mesh(geo,o.material);mesh.userData.keep=1;group.add(mesh);
+  const pa=geo.attributes.position;geos.push({geo,orig:Float32Array.from(pa.array)});
+  for(let i=0;i<pa.count;i++){const y=pa.getY(i);if(y>L[152].y-.1)pts.push([pa.getX(i),y,pa.getZ(i)])}});
+ if(pts.length<500)throw new Error("The scan is too small or empty above the chin.");
+ let x0=1e9,x1=-1e9,z0=1e9,z1=-1e9,top=-1e9;for(const p of pts){x0=Math.min(x0,p[0]);x1=Math.max(x1,p[0]);z0=Math.min(z0,p[2]);z1=Math.max(z1,p[2]);top=Math.max(top,p[1])}
+ const center=new THREE.Vector3((x0+x1)/2,(L[152].y+top)/2,(z0+z1)/2);
+ const dirY=p=>p.clone().sub(center).normalize().y;
+ const R=makeGrid(pts,center);
+ const len=L[10].distanceTo(L[152]),cheek=L[234].distanceTo(L[454]),jw=L[172]&&L[397]?L[172].distanceTo(L[397]):cheek*.8,fw=L[54]&&L[284]?L[54].distanceTo(L[284]):cheek*.85;
+ const Lr=len/cheek,J=jw/cheek,F=fw/cheek,shape=classify(Lr,J,F);
+ const browY=Math.max(...[105,334,66,296].filter(i=>L[i]).map(i=>dirY(L[i])));
+ // front picture for colours and AI
+ const cvs=document.createElement("canvas");cvs.width=cvs.height=640;const ctx=cvs.getContext("2d");ctx.drawImage(oc,0,0);
+ const px=i=>[Math.round(use.lm[i].x*640),Math.round(use.lm[i].y*640)];
+ const mix=(a,b)=>{const A=new THREE.Color(a),B=new THREE.Color(b);return"#"+A.lerp(B,.5).getHexString()};
+ skinCustom=mix(avgColor(ctx,...px(50),5),avgColor(ctx,...px(280),5));
+ const t10=px(10),up=Math.round(Math.abs(use.lm[152].y-use.lm[10].y)*640*.12);
+ hairCustom=avgColor(ctx,t10[0],Math.max(4,t10[1]-up),6);
+ orr.dispose();
+ const headH=top-L[152].y;scan={type:"head",group,geos,center,R,view:Math.max(1,headH/2.3),ty:(top+L[152].y)/2+.15,hairU:Math.min(.75,dirY(L[10])+.03),browU:browY,L:Lr,J,F,shape,cvs,w:.8,h:1,jaw:.8};
+ st.face=shape;st.skin=skinCustom;st.hair=hairCustom;st.gl="none";
+ flattenScan();
+ return scan;
+}
+$("#scanIn3d").onchange=async e=>{
+ const fs=[...e.target.files];if(!fs.length)return;$("#scan3dTxt").textContent="Loading…";
+ try{
+  await importScan(fs);
+  swatches();rank();st.cut=ranked[0].c.id;syncUI();build();showMeas();view("front");
+  $("#curBox").classList.remove("hidden");
+  $("#hint").textContent="Your real 3D head scan";
+  setStatus(`3D scan loaded: ${FACES[scan.shape].n.toLowerCase()} face, ${scan.L.toFixed(2)}× longer than wide. The cut is fitted to your real head. Set how long your hair was in the scan below.`);
+  aiRead();
+ }catch(err){setStatus((err&&err.message)||"Couldn't open that scan.")}
+ $("#scan3dTxt").textContent="Import 3D scan";e.target.value="";
+};
+
+window.__cf={st,importScan:async fs=>{await importScan(fs);swatches();rank();st.cut=ranked[0].c.id;syncUI();build();showMeas()},runScan:async f=>{await runScan(f);swatches();rank();st.cut=ranked[0].c.id;syncUI();build();showMeas()},view,get scan(){return scan}};
+
+const ro=new ResizeObserver(()=>{const w=stage.clientWidth,h=stage.clientHeight;renderer.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()});ro.observe(stage);
+syncUI();build();$("#load").remove();
+renderer.setAnimationLoop(tt=>{if(anim)anim(tt);ctl.update();renderer.render(scene,cam)});
+}
+}
+</script>
+</body>
+</html>

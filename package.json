@@ -1,0 +1,13 @@
+{
+  "name": "cut-finder",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Hairstyle recommender: AI reads your selfie, ranks haircuts and edits the cut onto your photo.",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

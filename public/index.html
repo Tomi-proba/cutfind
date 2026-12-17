@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cut Finder</title>
+<meta name="description" content="A haircut recommender. You upload a selfie and AI fills in face shape, hair type, hairline, glasses and clothing style for you to adjust, then it ranks hairstyles that suit you with reasons, what to tell your barber and which products to use. Optional AI reads your photo and outfits. Like a virtual barber consultation or hairstyle quiz.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#e3efe8,#0d1a14);--pan:light-dark(#fff,#15261e);--ink:light-dark(#10261d,#e4f0e9);--mute:light-dark(#4b6358,#9cb4a8);--line:light-dark(#bcd3c6,#2a4136);--hd:light-dark(#10261d,#163126);--acc:#ff4a2a;--soft:light-dark(#ffe3dc,#3a1d16)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Archivo,Inter,sans-serif;line-height:1.05;margin:0}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,label:focus-within{outline:3px solid var(--acc);outline-offset:2px}
+.wrap{max-width:1140px;margin:0 auto;padding:0 18px}
+.hidden{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--hd);color:#e4f0e9;padding:28px 0 32px}
+header .wrap{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:28px;align-items:center}
+header h1{font-size:clamp(34px,6vw,52px);font-weight:800}
+header p{color:#b9d0c4;max-width:44ch;margin:12px 0 18px}
+.drop{position:relative;display:grid;place-items:center;aspect-ratio:4/5;max-height:440px;width:100%;border-radius:22px;background:#1d3a2e;border:2px dashed #4f7a66;overflow:hidden;cursor:pointer}
+.drop img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.drop svg{width:58%;opacity:.9}
+.drop span{position:absolute;bottom:16px;left:0;right:0;text-align:center;font-weight:600;color:#e4f0e9}
+.drop input{position:absolute;opacity:0;inset:0;cursor:pointer}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 22px;border-radius:999px;border:0;background:var(--acc);color:#fff;font-weight:600}
+.btn:disabled{opacity:.55;cursor:wait}
+.ghost{background:transparent;border:2px solid currentColor;color:inherit}
+.note{font-size:14px;margin-top:12px;color:#b9d0c4;white-space:pre-wrap}
+.privacy{font-size:13px;color:#8fac9e;margin-top:10px}
+@media(max-width:760px){header .wrap{grid-template-columns:1fr}.drop{max-height:340px;aspect-ratio:1}}
+</style>
+<header>
+ <div class="wrap">
+  <div>
+   <h1>Find the cut that suits you</h1>
+   <p>Add a selfie. The AI reads your face, hair, glasses and clothes, fills in every answer and picks your cuts, with what to tell your barber. Change anything you like and the results update.</p>
+   <div style="display:flex;gap:10px;flex-wrap:wrap">
+    <button class="btn hidden" id="aiFace" disabled>Read my photo with AI</button>
+    <a class="btn ghost" href="#face" style="text-decoration:none">Fill it in myself</a>
+   </div>
+   <p class="note" id="aiNote"></p>
+   <p class="privacy">Your photos are sent to Google Gemini to be analyzed and edited. This app doesn't store them.</p>
+  </div>
+  <label class="drop" id="drop">
+   <svg viewBox="0 0 100 120" fill="none" stroke="#7fb39b" stroke-width="2.5" stroke-dasharray="5 5"><ellipse cx="50" cy="56" rx="32" ry="42"/><path d="M18 50q2-38 32-40 30 2 32 40" stroke-dasharray="0"/></svg>
+   <img id="facePrev" class="hidden" alt="Your selfie">
+   <span id="dropTxt">Tap to add a front-facing selfie</span>
+   <input type="file" accept="image/*" id="faceIn">
+  </label>
+ </div>
+</header>
+
+<style>
+main section{padding:30px 0;border-bottom:1px solid var(--line)}
+main h2{font-size:clamp(24px,3.4vw,32px);margin-bottom:6px}
+.sub{color:var(--mute);margin:0 0 18px}
+.faces{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:10px}
+.face{background:var(--pan);border:2px solid var(--line);border-radius:16px;padding:10px 6px 8px;text-align:center;font-size:14px;font-weight:600}
+.face svg{width:100%;max-width:62px;height:auto;display:block;margin:0 auto 4px}
+.face path,.face ellipse{fill:var(--soft);stroke:var(--ink);stroke-width:2.5}
+.face[aria-pressed=true]{border-color:var(--acc);background:var(--soft)}
+.face[aria-pressed=true] path,.face[aria-pressed=true] ellipse{fill:var(--acc);stroke:var(--acc)}
+.faceTip{margin-top:14px;padding:12px 16px;border-left:4px solid var(--acc);background:var(--pan);border-radius:0 12px 12px 0}
+@media(max-width:700px){.faces{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 34px}
+@media(max-width:760px){.grid{grid-template-columns:1fr}}
+.grp h3{font:600 15px Inter,sans-serif;margin-bottom:8px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{min-height:44px;padding:0 16px;border-radius:999px;border:2px solid var(--line);background:var(--pan);font-weight:500;font-size:15px}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.outfit{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:16px}
+.thumbs{display:flex;gap:8px}.thumbs img{width:54px;height:54px;object-fit:cover;border-radius:10px}
+.filebtn{position:relative;overflow:hidden}.filebtn input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.go{display:flex;justify-content:center;padding:30px 0}
+.go .btn{min-height:58px;font-size:18px;padding:0 40px}
+</style>
+<main class="wrap">
+ <section id="face">
+  <h2>Face shape</h2>
+  <p class="sub">Pick the outline closest to yours, or let the AI read your selfie.</p>
+  <div class="faces" id="faces"></div>
+  <p class="faceTip" id="faceTip"></p>
+ </section>
+ <section>
+  <h2>Your hair</h2>
+  <p class="sub">What you're working with.</p>
+  <div class="grid" id="g-hair"></div>
+ </section>
+ <section>
+  <h2>Glasses</h2>
+  <p class="sub">Frames sit right where your fringe and sides land, so they matter.</p>
+  <div class="grid" id="g-glasses"></div>
+ </section>
+ <section>
+  <h2>Style and effort</h2>
+  <p class="sub">How you dress, or want to, plus how much work you'll put in.</p>
+  <div class="grid" id="g-style"></div>
+  <div class="outfit hidden" id="outfitBox">
+   <span class="btn ghost filebtn">Add outfit photos<input type="file" accept="image/*" multiple id="outfitIn"></span>
+   <div class="thumbs" id="thumbs"></div>
+   <button class="btn hidden" id="aiOutfit">Read my style with AI</button>
+  </div>
+  <p class="note" id="outfitNote" style="color:var(--mute)"></p>
+ </section>
+ <div class="go"><button class="btn" id="goBtn">Show my cuts</button></div>
+</main>
+
+<style>
+#results{background:var(--pan);border-top:6px solid var(--acc);padding:34px 0 50px}
+#results h2{font-size:clamp(28px,4.5vw,44px)}
+.sum{color:var(--mute);margin:10px 0 22px;max-width:70ch}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr));gap:18px}
+.card{background:var(--bg);border-radius:18px;padding:20px;display:flex;flex-direction:column;gap:10px}
+.card.top{grid-column:1/-1;background:var(--hd);color:#e4f0e9}
+.card.top .tags,.card.top .prod{color:#b9d0c4}
+.ct{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.ct h3{font-size:24px}.top .ct h3{font-size:clamp(28px,4vw,40px)}
+.pct{font:800 22px Archivo,sans-serif;color:var(--acc)}
+.bar{height:6px;border-radius:6px;background:var(--line)}.bar i{display:block;height:100%;border-radius:6px;background:var(--acc)}
+.tags{font-size:14px;color:var(--mute);margin:0}
+.card p{margin:0}
+.card ul{margin:0;padding-left:20px}
+.warn li{color:light-dark(#b0301a,#ff9c86)}.top .warn li{color:#ff9c86}
+.ask{border-radius:12px;padding:12px 14px;background:var(--soft);color:var(--ink)}
+.ask p{margin:4px 0 8px}
+.copy{min-height:44px;padding:0 16px;border-radius:999px;border:2px solid var(--ink);background:none;font-weight:600;font-size:14px}
+.prod{font-size:14px}
+.more{margin-top:18px}
+.stylist{margin-top:30px;padding:22px;border-radius:18px;background:var(--bg)}
+.stylist h3{font-size:24px;margin-bottom:6px}
+#styOut{white-space:pre-wrap;margin-top:14px}
+</style>
+<section id="results" class="hidden">
+ <div class="wrap">
+  <h2 id="resTitle"></h2>
+  <p class="sum" id="resSum"></p>
+  <style>
+  .pv{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-bottom:22px}
+  .pv figure{margin:0;background:var(--bg);border-radius:18px;overflow:hidden;aspect-ratio:4/5;display:grid;place-items:center;position:relative}
+  .pv img{width:100%;height:100%;object-fit:cover}
+  .pv figcaption{position:absolute;left:10px;bottom:10px;background:var(--hd);color:#e4f0e9;font-size:13px;font-weight:600;padding:4px 10px;border-radius:999px}
+  .pv .wait{color:var(--mute);text-align:center;padding:20px}
+  .prev{min-height:44px;padding:0 16px;border-radius:999px;border:0;background:var(--acc);color:#fff;font-weight:600;font-size:14px;align-self:flex-start}
+  </style>
+  <div class="pv hidden" id="pv">
+   <figure><img id="pvMe" alt="Your selfie"><figcaption>Now</figcaption></figure>
+   <figure id="pvNew"><div class="wait">The preview appears here</div></figure>
+  </div>
+  <div class="cards" id="cards"></div>
+  <button class="btn ghost more" id="moreBtn">Show all matches</button>
+  <div class="stylist hidden" id="styBox">
+   <h3>Personal write-up</h3>
+   <p class="sub" style="margin:0">The AI stylist looks at your photos and answers and explains your best options in plain words.</p>
+   <button class="btn" id="styBtn" style="margin-top:12px">Ask the AI stylist</button>
+   <div id="styOut"></div>
+  </div>
+ </div>
+</section>
+
+<script>
+{
+const FACES={oval:["Oval","M50 8C72 8 82 32 82 58S70 112 50 112 18 84 18 58 28 8 50 8Z"],round:["Round","M50 12C76 12 88 36 88 62S74 108 50 108 12 88 12 62 24 12 50 12Z"],square:["Square","M18 22Q18 10 30 10H70Q82 10 82 22V84Q82 108 58 110H42Q18 108 18 84Z"],long:["Long","M26 16Q26 4 50 4T74 16V92Q74 116 50 116T26 92Z"],heart:["Heart","M14 34Q14 8 50 8T86 34Q86 72 50 112 14 72 14 34Z"],diamond:["Diamond","M50 6Q70 10 86 56 74 96 50 114 26 96 14 56 30 10 50 6Z"],unsure:["Not sure","M50 8C72 8 82 32 82 58S70 112 50 112 18 84 18 58 28 8 50 8Z"]};
+const FTIP={oval:"Oval: balanced proportions. Almost every cut works, so choose by vibe and hair type.",round:"Round: width and length about equal, soft jaw. Height on top and tighter sides make it look longer.",square:"Square: strong jaw, broad forehead. Short structured cuts look sharp, and soft texture eases the angles.",long:"Long: clearly longer than wide. Avoid big height; fringes and width at the sides balance it.",heart:"Heart: wider forehead, narrower chin. Fringes and fullness near the jaw balance it.",diamond:"Diamond: wide cheekbones, narrower forehead and chin. A fringe or fullness at the forehead helps.",unsure:"Not sure? Add a selfie and let the AI read it, or trace your face on a steamy mirror and compare the outline."};
+const FW={oval:"Your balanced oval face carries it easily",round:"Adds height and structure to a rounder face",square:"Works with your strong jawline",long:"Keeps height down and adds width where a long face needs it",heart:"Balances a wider forehead and narrower chin",diamond:"Softens wide cheekbones and fills out the forehead"};
+const VIBES=[["street","Streetwear"],["minimal","Minimal / clean"],["oldmoney","Old money / preppy"],["smart","Smart / office"],["sporty","Sporty"],["edgy","Alt / edgy"],["skater","Skater / Y2K"],["boho","Artsy / boho"],["glam","Glam"]];
+const VN=Object.fromEntries(VIBES);
+const G=[
+ {s:"hair",k:"dir",h:"Show me",o:[["m","Masculine cuts"],["f","Feminine cuts"],["a","Everything"]]},
+ {s:"hair",k:"type",h:"Hair type",o:[["s","Straight"],["w","Wavy"],["c","Curly"],["k","Coily"]]},
+ {s:"hair",k:"thick",h:"Thickness",o:[["fine","Fine / thin"],["medium","Medium"],["thick","Thick"]]},
+ {s:"hair",k:"hl",h:"Hairline",o:[["full","Full"],["slight","Slightly receding"],["rec","Receding / thinning"]]},
+ {s:"hair",k:"beard",h:"Facial hair",o:[["none","None"],["stubble","Stubble"],["full","Full beard"]]},
+ {s:"glasses",k:"gl",h:"Do you wear glasses?",o:[["none","No glasses"],["round","Round"],["square","Square"],["rect","Rectangle"],["aviator","Aviator"],["browline","Browline"],["cateye","Cat-eye"]]},
+ {s:"glasses",k:"fr",h:"Frame weight",o:[["thin","Thin / wire"],["thick","Thick / bold"]]},
+ {s:"style",k:"vibes",h:"How you dress (pick any)",multi:1,o:VIBES},
+ {s:"style",k:"len",h:"Length you want",o:[["s","Short"],["m","Medium"],["l","Long"],["any","Open to anything"]]},
+ {s:"style",k:"up",h:"Daily effort",o:[["1","Minimal"],["2","A few minutes"],["3","Happy to style daily"]]}
+];
+// f = face fit 0-3 for oval,round,square,long,heart,diamond
+const S=[
+ {n:"Textured crop",g:"m",l:"s",f:"332323",t:"swc",th:"F",rc:2,v:1,sh:1,fr:1,bd:1,up:2,vb:"street minimal sporty",d:"A short choppy fringe hides a higher hairline and the texture fakes density.",ask:"Low or mid skin fade on the sides, 5–7 cm on top point-cut for texture, choppy fringe sitting just above the brows.",pr:"Matte clay, sea salt spray",c:"Trim every 3–4 weeks · 3 min styling"},
+ {n:"Quiff",g:"m",l:"s",f:"333122",t:"sw",th:"T",rc:0,v:1,sh:0,fr:0,up:3,vb:"smart oldmoney glam",d:"Height on top lengthens the face and pulls the eye upward.",ask:"Tapered sides at #2–3, 8–10 cm on top graduating longest at the front so it can be blow-dried up and back.",pr:"Pre-styler, blow dryer, medium-hold pomade",c:"Trim every 4 weeks · 8–10 min styling"},
+ {n:"Classic side part",g:"m",l:"s",f:"323232",t:"swc",th:"",rc:1,v:0,sh:1,fr:0,up:2,vb:"oldmoney smart minimal",d:"Clean lines that read sharp and grown-up, and a side part fits almost any face.",ask:"Scissor-cut taper on the sides, 5–7 cm on top, part on my natural parting side (soft, no shaved line).",pr:"Light pomade or styling cream",c:"Trim every 4 weeks · 4 min styling"},
+ {n:"Ivy League",g:"m",l:"s",f:"333222",t:"swc",th:"",rc:1,v:0,sh:1,fr:0,bd:1,up:2,vb:"oldmoney smart minimal",d:"A grown-out crew cut: preppy, tidy and easy to live with.",ask:"Crew cut base, #2–3 on the sides, leave 4–5 cm at the front so it can be side-parted or pushed over.",pr:"Matte cream",c:"Trim every 3–4 weeks · 2 min styling"},
+ {n:"Crew cut",g:"m",l:"s",f:"323222",t:"swck",th:"",rc:2,v:0,sh:1,fr:0,bd:1,up:1,vb:"sporty minimal smart",d:"Neat and low-maintenance, with just enough on top to look intentional.",ask:"#2–3 on the sides blending up to 2–4 cm on top, slightly longer at the front.",pr:"Light matte paste (optional)",c:"Trim every 3 weeks · 1 min styling"},
+ {n:"Buzz cut",g:"u",l:"s",f:"313112",t:"swck",th:"",rc:2,v:0,sh:1,fr:0,bd:1,up:1,vb:"minimal sporty street edgy",d:"Zero effort, and thinning or a receding hairline stops being an issue.",ask:"Even #2–#4 all over (or #1 sides, #3 top), clean neckline and lined-up edges.",pr:"None (SPF for your scalp)",c:"Clipper every 2–3 weeks · 0 min styling"},
+ {n:"Curly top + taper",g:"m",l:"s",f:"332323",t:"ck",th:"",rc:1,v:1,sh:0,fr:0,bd:1,up:2,vb:"street sporty minimal",d:"Your natural curls do the work while the taper keeps it clean.",ask:"Low or mid taper fade, keep 4–8 cm of curls on top, shape the top with scissors, not clippers.",pr:"Curl cream, leave-in conditioner",c:"Trim every 3–4 weeks · 3 min styling"},
+ {n:"Slick back undercut",g:"m",l:"m",f:"323122",t:"sw",th:"T",rc:0,v:0,sh:1,fr:0,up:3,vb:"smart glam edgy",d:"Bold and polished; the strong contrast flatters a defined jaw.",ask:"Disconnected undercut or high fade, 10–15 cm on top left heavy so it lies back.",pr:"High-shine pomade, fine comb",c:"Sides every 3 weeks · 5 min styling"},
+ {n:"Medium flow",g:"m",l:"m",f:"322132",t:"sw",th:"T",rc:0,v:0,sh:0,fr:0,up:2,vb:"oldmoney boho skater",d:"Relaxed swept-back length that softens angular features.",ask:"Grow to ear or collar length, long layers, no clippers; just trim the ends and clean the neckline.",pr:"Sea salt spray, light cream",c:"Trim every 6–8 weeks · 3 min styling"},
+ {n:"Curtains (middle part)",g:"u",l:"m",f:"312333",t:"sw",th:"",rc:0,v:0,sh:0,fr:1,up:2,vb:"skater street boho",d:"Frames the face and adds width at the cheeks; great on long or heart-shaped faces.",ask:"Scissor cut, 12–15 cm at the front falling to the cheekbones, middle part, sides over the ears.",pr:"Texture spray, blow dryer",c:"Trim every 5–6 weeks · 5 min styling"},
+ {n:"Modern mullet",g:"u",l:"m",f:"322223",t:"swc",th:"",rc:1,v:1,sh:0,fr:1,up:2,vb:"edgy street skater",d:"A statement shape with texture on top; reads fashion-forward.",ask:"Short textured top and fringe, tapered or faded sides, length left at the back past the collar.",pr:"Matte paste, sea salt spray",c:"Trim every 4–5 weeks · 3 min styling"},
+ {n:"Wolf cut",g:"u",l:"m",f:"322333",t:"swc",th:"",rc:1,v:1,sh:0,fr:1,up:2,vb:"edgy street skater boho",d:"Shaggy volume up top balances a narrow chin.",ask:"Heavy choppy layers on the crown, curtain fringe, wispy length at the nape.",pr:"Texture spray, mousse",c:"Trim every 6 weeks · 5 min styling"},
+ {n:"Shag",g:"u",l:"m",f:"322233",t:"swc",th:"F",rc:1,v:1,sh:0,fr:1,up:2,vb:"boho edgy skater",d:"Layers add movement and body, especially to fine hair.",ask:"Lots of choppy layers concentrated at the crown, curtain or wispy fringe, razor-textured ends.",pr:"Mousse, texture spray",c:"Trim every 8 weeks · 5 min styling"},
+ {n:"Two-strand twists",g:"u",l:"m",f:"332232",t:"ck",th:"",rc:1,v:1,sh:0,fr:0,up:2,vb:"street sporty edgy boho",d:"Protective, defined texture with a clean outline.",ask:"Taper or fade the sides, 5–10 cm on top twisted into two-strand twists.",pr:"Twisting cream, edge control",c:"Retwist every 2–3 weeks · 1 min daily"},
+ {n:"Shaped afro",g:"u",l:"m",f:"312333",t:"ck",th:"",rc:1,v:1,sh:0,fr:0,up:2,vb:"boho edgy street glam",d:"Shows off natural volume, with the shaping keeping width under control.",ask:"Shape into an even rounded or tapered silhouette, edges lined up.",pr:"Leave-in, pick, moisturizing butter",c:"Shape every 4–6 weeks · 5 min styling"},
+ {n:"Long layered hair",g:"u",l:"l",f:"312233",t:"swc",th:"",rc:0,v:0,sh:0,fr:0,up:2,vb:"boho edgy oldmoney",d:"Length softens strong angles and suits a relaxed or artsy look.",ask:"Grow past the shoulders, long face-framing layers, dust the ends only.",pr:"Leave-in conditioner, light hair oil",c:"Trim every 8–10 weeks · 5 min styling"},
+ {n:"Pixie cut",g:"f",l:"s",f:"312133",t:"swc",th:"F",rc:1,v:1,sh:1,fr:1,up:2,vb:"minimal edgy smart glam",d:"Shows off cheekbones and eyes; texture gives fine hair body.",ask:"Short tapered back and sides, longer textured top with a side-swept fringe.",pr:"Texture paste, light pomade",c:"Trim every 4–6 weeks · 3 min styling"},
+ {n:"Chin-length bob",g:"f",l:"s",f:"311332",t:"swc",th:"F",rc:1,v:0,sh:1,fr:0,up:2,vb:"minimal smart oldmoney",d:"Width at the jaw balances a longer face and makes fine hair look thick.",ask:"Blunt one-length cut at the chin, slight A-line, minimal layers.",pr:"Smoothing cream, flat iron",c:"Trim every 6 weeks · 5 min styling"},
+ {n:"Lob",g:"f",l:"m",f:"333233",t:"swc",th:"",rc:1,v:0,sh:1,fr:0,up:1,vb:"minimal smart oldmoney boho",d:"The safest flattering length: lengthens round faces and softens square ones.",ask:"Collarbone length, soft invisible layers, slightly textured ends.",pr:"Heat protectant, texture spray",c:"Trim every 8 weeks · 5 min styling"},
+ {n:"Blunt bangs",g:"f",l:"m",f:"311322",t:"sw",th:"",rc:1,v:0,sh:1,fr:1,up:3,vb:"edgy minimal glam",d:"Shortens a long face and puts all the focus on the eyes.",ask:"Full straight-across fringe at brow level, mid-length hair, minimal layers.",pr:"Dry shampoo, small round brush",c:"Fringe trim every 3–4 weeks · 5 min styling"},
+ {n:"Long layers + curtain bangs",g:"f",l:"l",f:"323333",t:"swc",th:"",rc:1,v:0,sh:0,fr:1,up:2,vb:"boho oldmoney glam skater",d:"Bangs frame the eyes and break up length on longer faces.",ask:"Long face-framing layers starting at the cheekbones, curtain bangs parted in the middle.",pr:"Round brush, heat protectant",c:"Trim every 8–10 weeks · 8 min styling"},
+ {n:"Sleek one-length",g:"f",l:"l",f:"313121",t:"sw",th:"",rc:1,v:0,sh:1,fr:0,up:2,vb:"minimal oldmoney smart glam",d:"Clean, expensive-looking lines that lengthen a round face.",ask:"One length past the shoulders, blunt ends, no layers, center or side part.",pr:"Smoothing serum, flat iron",c:"Trim every 8–10 weeks · 10 min styling"},
+ {n:"Butterfly cut",g:"f",l:"l",f:"323323",t:"sw",th:"F",rc:1,v:1,sh:0,fr:1,up:3,vb:"glam skater",d:"Big face-framing volume that looks like a fresh blowout.",ask:"Short face-framing layers at chin and cheekbone level over long length, styled with volume.",pr:"Volume mousse, round brush",c:"Trim every 8 weeks · 15 min styling"},
+ {n:"Defined long curls",g:"f",l:"l",f:"323333",t:"ck",th:"",rc:1,v:1,sh:0,fr:0,up:2,vb:"boho glam street",d:"A curl-specific cut gives you shape instead of a triangle.",ask:"Dry curl-by-curl cut (curly specialist), rounded layered shape, no thinning shears.",pr:"Curl cream, gel, diffuser",c:"Trim every 10–12 weeks · 10 min styling"}
+];
+const TN={s:"straight",w:"wavy",c:"curly",k:"coily"},LN={s:"Short",m:"Medium",l:"Long"},UN=["","Low effort","Medium effort","High effort"];
+const KEY="cutfinder.v1";
+let st={dir:"m",face:"unsure",type:"s",thick:"medium",hl:"full",beard:"none",gl:"none",fr:"thin",vibes:[],len:"any",up:"2"};
+try{const x=JSON.parse(localStorage.getItem(KEY)||"null");if(x)st={...st,...x}}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch(e){}};
+const $=s=>document.querySelector(s);
+let shown=false,all=false,faceBlob=null,outfits=[],sample=null,canImg=false,last=[],aiPicks=[],aiWhy={},ready=false;
+
+$("#faces").innerHTML=Object.entries(FACES).map(([k,[l,p]])=>`<button type="button" class="face" data-f="${k}"><svg viewBox="0 0 100 120">${k=="unsure"?`<path d="${p}" stroke-dasharray="6 6"/><text x="50" y="72" text-anchor="middle" font-size="40" font-family="Archivo" fill="currentColor" stroke="none">?</text>`:`<path d="${p}"/>`}</svg>${l}</button>`).join("");
+for(const s of ["hair","glasses","style"])$("#g-"+s).innerHTML=G.filter(g=>g.s==s).map(g=>`<div class="grp" data-k="${g.k}" id="grp-${g.k}"><h3>${g.h}</h3><div class="chips">${g.o.map(([v,l])=>`<button type="button" class="chip" data-v="${v}">${l}</button>`).join("")}</div></div>`).join("");
+
+function sync(){
+ document.querySelectorAll(".face").forEach(b=>b.setAttribute("aria-pressed",b.dataset.f==st.face));
+ $("#faceTip").textContent=FTIP[st.face];
+ document.querySelectorAll(".grp").forEach(g=>{const k=g.dataset.k;g.querySelectorAll(".chip").forEach(c=>c.setAttribute("aria-pressed",Array.isArray(st[k])?st[k].includes(c.dataset.v):st[k]==c.dataset.v))});
+ $("#grp-fr").classList.toggle("hidden",st.gl=="none");
+ save();if(shown)render();
+}
+document.addEventListener("click",e=>{
+ const f=e.target.closest(".face");if(f){st.face=f.dataset.f;sync();return}
+ const c=e.target.closest(".chip");if(c){const k=c.closest(".grp").dataset.k,v=c.dataset.v;if(Array.isArray(st[k]))st[k]=st[k].includes(v)?st[k].filter(x=>x!=v):[...st[k],v];else st[k]=v;sync();return}
+ const pb=e.target.closest(".prev");if(pb){preview(pb.dataset.n);return}
+ const cp=e.target.closest(".copy");if(cp){const t=last[+cp.dataset.i];const txt=`${t.s.n}: ${t.s.ask}`;navigator.clipboard.writeText(txt).then(()=>{cp.textContent="Copied"},()=>{cp.textContent="Copy failed, long-press the text"});return}
+});
+
+function score(s){
+ let sc=0;const why=[],warn=[];
+ const ai=aiPicks.indexOf(s.n);if(ai>=0){sc+=4-ai*.5;why.push(typeof aiWhy[s.n]=="string"&&aiWhy[s.n]?`From your selfie: ${aiWhy[s.n]}`:"Picked for you from your selfie")}
+ const fi=["oval","round","square","long","heart","diamond"].indexOf(st.face);
+ if(fi>=0){const f=+s.f[fi];sc+=(f-2)*2.2;if(f==3)why.push(FW[st.face]);if(f<=1)warn.push(`Not the most flattering shape on a ${st.face} face`)}
+ if(!s.t.includes(st.type)){sc-=4;warn.push(`Usually needs ${[...s.t].map(x=>TN[x]).join(" or ")} hair`)}else sc+=1;
+ if(s.th=="T"&&st.thick=="fine"){sc-=2.5;warn.push("Needs thick hair to hold its shape")}
+ if(s.th=="T"&&st.thick=="thick"){sc+=1;why.push("Your thick hair gives it the weight it needs")}
+ if(s.th=="F"&&st.thick=="fine"){sc+=1.2;why.push("Makes fine hair look fuller")}
+ if(st.hl=="slight"){if(s.rc==0){sc-=1.5;warn.push("Shows off the temples")}if(s.rc==2)sc+=.8}
+ if(st.hl=="rec"){if(s.rc==0){sc-=4;warn.push("Draws attention to a receding hairline")}if(s.rc==1)sc-=.8;if(s.rc==2){sc+=2;why.push("Plays down a receding or thinning hairline")}}
+ if(st.beard=="full"&&s.bd){sc+=1;why.push("Short sides with a full beard is a strong, balanced combo")}
+ if(st.gl!="none"){
+  if(st.fr=="thick"&&s.v){sc+=1;why.push("Volume on top balances bold frames")}
+  if(st.fr=="thick"&&s.fr){sc-=1.2;warn.push("A heavy fringe plus thick frames can crowd your eyes")}
+  if(["round","aviator","cateye"].includes(st.gl)&&s.sh){sc+=.7;why.push("Crisp lines contrast your softer frames")}
+  if(["square","rect","browline"].includes(st.gl)&&!s.sh){sc+=.7;why.push("Soft movement offsets angular frames")}
+ }
+ if(st.len!="any"){const d=Math.abs("sml".indexOf(s.l)-"sml".indexOf(st.len));sc+=d==0?1:d==1?-1.5:-4}
+ if(s.up>+st.up){sc-=2.5*(s.up-st.up);warn.push("More daily styling than you said you want")}
+ const vm=st.vibes.filter(v=>s.vb.split(" ").includes(v));sc+=vm.length*1.5;
+ if(vm.length)why.push(`Fits your ${vm.map(v=>VN[v].toLowerCase()).join(" and ")} style`);
+ return{s,sc,why,warn,pct:Math.max(30,Math.min(98,Math.round(62+sc*4)))};
+}
+function render(){
+ const pool=S.filter(s=>st.dir=="a"||s.g=="u"||s.g==st.dir);
+ last=pool.map(score).sort((a,b)=>b.sc-a.sc);
+ const list=all?last:last.slice(0,6);
+ $("#resTitle").textContent=`Your best match: ${last[0].s.n}`;
+ const bits=[st.face=="unsure"?"face shape not set":FACES[st.face][0].toLowerCase()+" face",`${st.thick=="medium"?"":st.thick+", "}${TN[st.type]} hair`,st.gl=="none"?"no glasses":`${st.fr} ${G[5].o.find(o=>o[0]==st.gl)[1].toLowerCase()} frames`,st.vibes.length?st.vibes.map(v=>VN[v]).join(", "):"any style"];
+ $("#resSum").textContent=`Ranked for: ${bits.join(" · ")}.`+(st.face=="unsure"?" Set your face shape for sharper results.":"");
+ $("#cards").innerHTML=list.map((r,i)=>`<article class="card${i==0?" top":""}">
+  <div class="ct"><h3>${r.s.n}</h3><span class="pct">${r.pct}%</span></div>
+  <div class="bar"><i style="width:${r.pct}%"></i></div>
+  <p class="tags">${LN[r.s.l]} · ${UN[r.s.up]} · ${r.s.c}</p>
+  <p>${r.s.d}</p>
+  ${r.why.length?`<ul>${r.why.map(w=>`<li>${w}</li>`).join("")}</ul>`:""}
+  ${r.warn.length?`<ul class="warn">${r.warn.map(w=>`<li>${w}</li>`).join("")}</ul>`:""}
+  <div class="ask"><b>Tell your barber</b><p>${r.s.ask}</p><button type="button" class="copy" data-i="${last.indexOf(r)}">Copy</button></div>
+  <p class="prod"><b>Products:</b> ${r.s.pr}</p>
+  ${sample?`<button type="button" class="prev" data-n="${r.s.n}">See it on me</button>`:""}
+ </article>`).join("");
+ $("#moreBtn").textContent=all?"Show top 6 only":`Show all ${last.length} matches`;
+}
+$("#goBtn").onclick=()=>{shown=true;$("#results").classList.remove("hidden");render();$("#results").scrollIntoView({behavior:"smooth"})};
+$("#moreBtn").onclick=()=>{all=!all;render()};
+
+async function shrink(file,max=1024){
+ try{const img=await createImageBitmap(file);const r=Math.min(1,max/Math.max(img.width,img.height));const c=document.createElement("canvas");c.width=Math.round(img.width*r);c.height=Math.round(img.height*r);c.getContext("2d").drawImage(img,0,0,c.width,c.height);return await new Promise(res=>c.toBlob(b=>res(b||file),"image/jpeg",.85))}catch(e){return file}
+}
+$("#faceIn").onchange=async e=>{
+ const f=e.target.files[0];if(!f)return;
+ faceBlob=await shrink(f);
+ const im=$("#facePrev");im.src=URL.createObjectURL(faceBlob);im.classList.remove("hidden");
+ $("#drop svg").classList.add("hidden");$("#dropTxt").textContent="Tap to change photo";
+ aiPicks=[];aiWhy={};
+ if(canImg&&sample)analyze();
+ else $("#aiNote").textContent=sample===null&&ready?"AI photo reading isn't available here, so fill in the answers below.":"Getting the AI ready…";
+};
+$("#outfitIn").onchange=async e=>{
+ const fs=[...e.target.files].slice(0,3);outfits=await Promise.all(fs.map(f=>shrink(f,900)));
+ $("#thumbs").innerHTML="";outfits.forEach(b=>{const i=document.createElement("img");i.src=URL.createObjectURL(b);i.alt="Outfit";$("#thumbs").append(i)});
+ $("#aiOutfit").classList.toggle("hidden",!outfits.length);
+};
+const pick=(v,ok)=>ok.includes(v)?v:null;
+function aiErr(e,el){el.textContent=e&&e.code=="rate_limited"?"The AI is busy. Try again in a minute.":e&&e.message?`AI error: ${e.message}`:"The AI couldn't do that. Try another photo or fill it in yourself."}
+const b64=b=>new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(",")[1]);r.onerror=rej;r.readAsDataURL(b)});
+async function api(path,body){
+ const r=await fetch(path,{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)});
+ let j={};try{j=await r.json()}catch(e){}
+ if(!r.ok)throw{code:r.status==429?"rate_limited":"error",message:j.error||`Server error ${r.status}`};
+ return j;
+}
+let busy=false;
+async function analyze(){
+ if(!faceBlob||busy)return;busy=true;
+ const b=$("#aiFace"),n=$("#aiNote");b.disabled=true;b.textContent="Reading your photo…";n.textContent="Looking at your face, hair, glasses and clothes…";$("#dropTxt").textContent="Analyzing…";
+ try{
+  const r=await api("/api/analyze",{image:await b64(faceBlob),styles:S.map(s=>s.n),vibes:VIBES});
+  const m={face:pick(r.face,Object.keys(FACES)),type:pick(r.type,["s","w","c","k"]),thick:pick(r.thick,["fine","medium","thick"]),hl:pick(r.hl,["full","slight","rec"]),gl:pick(r.gl,["none","round","square","rect","aviator","browline","cateye"]),fr:pick(r.fr,["thin","thick"]),beard:pick(r.beard,["none","stubble","full"]),dir:pick(r.dir,["m","f","a"]),len:pick(r.len,["s","m","l"]),up:pick(String(r.up),["1","2","3"])};
+  for(const k in m)if(m[k])st[k]=m[k];
+  const v=(Array.isArray(r.vibes)?r.vibes:[]).filter(x=>VN[x]);if(v.length)st.vibes=v;
+  aiPicks=(Array.isArray(r.picks)?r.picks:[]).filter(x=>S.some(s=>s.n==x)).slice(0,5);
+  aiWhy=r.pickWhy&&typeof r.pickWhy=="object"?r.pickWhy:{};
+  n.textContent=(typeof r.notes=="string"?r.notes:"")+"\nEverything below is filled in from your selfie. Tap anything to change it and the results update.";
+  shown=true;$("#results").classList.remove("hidden");sync();
+  busy=false;b.disabled=false;b.textContent="Read my photo again";$("#dropTxt").textContent="Tap to change photo";
+  if(last[0])preview(last[0].s.n);return;
+ }catch(e){aiErr(e,n)}
+ busy=false;b.disabled=false;b.textContent="Read my photo again";$("#dropTxt").textContent="Tap to change photo";
+}
+$("#aiFace").onclick=analyze;
+let pvBusy=false;
+async function preview(name){
+ if(pvBusy)return;const s=S.find(x=>x.n==name);if(!s)return;
+ const box=$("#pvNew");$("#pv").classList.remove("hidden");
+ if(!faceBlob){box.innerHTML='<div class="wait">Add a selfie at the top first.</div>';return}
+ pvBusy=true;$("#pvMe").src=URL.createObjectURL(faceBlob);
+ box.innerHTML='<div class="wait">Putting a '+s.n.toLowerCase()+' on your photo… (about 10–30 s)</div>';
+ $("#pv").scrollIntoView({behavior:"smooth",block:"center"});
+ try{
+  const r=await api("/api/tryon",{image:await b64(faceBlob),style:s.n,ask:s.ask});
+  if(!r.image||!r.image.startsWith("data:image/"))throw{message:"No image came back"};
+  const img=document.createElement("img");img.alt=`You with a ${s.n}`;img.src=r.image;
+  box.innerHTML="";box.append(img);
+  const c=document.createElement("figcaption");c.textContent=s.n;box.append(c);
+ }catch(e){const d=document.createElement("div");d.className="wait";aiErr(e,d);box.innerHTML="";box.append(d)}
+ pvBusy=false;
+}
+$("#aiOutfit").onclick=async()=>{
+ if(!outfits.length)return;const b=$("#aiOutfit"),n=$("#outfitNote");b.disabled=true;b.textContent="Reading your style…";
+ try{
+  const r=await api("/api/outfit",{images:await Promise.all(outfits.map(b64)),vibes:VIBES});
+  const v=(Array.isArray(r.vibes)?r.vibes:[]).filter(x=>VN[x]);if(v.length){st.vibes=v;sync()}
+  n.textContent=typeof r.summary=="string"?r.summary:"";
+ }catch(e){aiErr(e,n)}
+ b.disabled=false;b.textContent="Read my style again";
+};
+$("#styBtn").onclick=async()=>{
+ const b=$("#styBtn"),o=$("#styOut");b.disabled=true;o.textContent="Thinking…";
+ const prof={face:st.face,hair:TN[st.type],thickness:st.thick,hairline:st.hl,facialHair:st.beard,glasses:st.gl=="none"?"none":`${st.fr} ${st.gl} frames`,dressStyle:st.vibes.map(v=>VN[v]),lengthWanted:st.len,dailyEffort:UN[+st.up],direction:st.dir};
+ try{
+  const imgs=await Promise.all([faceBlob,...outfits].filter(Boolean).map(b64));
+  const r=await api("/api/stylist",{profile:prof,top:last.slice(0,5).map(r=>`${r.s.n} (${r.pct}%)`),images:imgs});
+  o.textContent=r.text||"";
+ }catch(e){aiErr(e,o)}
+ b.disabled=false;b.textContent="Ask again";
+};
+sample=true;canImg=true;ready=true;
+$("#styBox").classList.remove("hidden");$("#aiFace").classList.remove("hidden");$("#outfitBox").classList.remove("hidden");
+sync();
+}
+</script>
+</body>
+</html>
