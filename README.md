@@ -20,18 +20,19 @@ No `npm install` needed, there are no dependencies.
 
 ## How it's built
 
-- `public/3d/` — Cut Finder 3D (open at /3d/): selfie → on-device face scan (MediaPipe Face Mesh, 468 points) → your face on a rotatable 3D head, measured face shape, ranked cuts, crown-swirl and cowlick marking, and **Import 3D scan**: a full head scan (GLB, OBJ or zipped OBJ) from KIRI Engine or Polycam is auto-aligned (face found by rendering it from many angles), the scalp is estimated under the scanned hair, and the cut is fitted to the real head. Hair reading goes through `api/hair3d` (Gemini).
+- `public/3d/` — Cut Finder 3D (open at /3d/). **Live 3D scan**: the phone camera guides you to look straight, then turn to each side; the front and two side shots are captured automatically, their depth is fused and the face texture is stitched from whichever shot saw each part best. **Hair** is rendered as real strands (40 layered shells with a strand texture, Kajiya-Kay anisotropic highlights, growth direction from the crown swirl, parts, fringes and fades). The live scan also takes a photo of the back of your head. **See it on me** sends each of your real scan photos to the image AI (`api/photoreal`), with the 3D cut from the same angle as a shape guide, and only the hair is changed, so you see the cut on yourself from the front, both sides and the back. Also: selfie → on-device face scan (MediaPipe Face Mesh, 468 points) → your face on a rotatable 3D head, measured face shape, ranked cuts, crown-swirl and cowlick marking, and **Import 3D scan**: a full head scan (GLB, OBJ or zipped OBJ) from KIRI Engine or Polycam is auto-aligned (face found by rendering it from many angles), the scalp is estimated under the scanned hair, and the cut is fitted to the real head. Hair reading goes through `api/hair3d` (Gemini).
 - `public/index.html` — the whole front end (form, scoring, results, try-on panel).
 - `api/analyze` — selfie → face/hair/glasses/style + AI picks (Gemini text model, JSON mode).
 - `api/tryon` — selfie + chosen cut → edited photo (Gemini image model, "Nano Banana").
-- `api/hair3d` — selfie + measured face → hair colour/type/glasses + picks for the 3D page.
+- `api/hair3d` — selfie (+ side shots) + measured face → hair colour/type/glasses + picks for the 3D page.
+- `api/photoreal`: one real scan photo + 3D guide → the same photo with only the hair changed (Gemini image model).
 - `api/outfit`, `api/stylist` — outfit photos → style; personal write-up.
 - `lib/handlers.js` — all prompts live here, server-side.
 - `lib/gemini.js` — tiny REST client. Models are set by `GEMINI_TEXT_MODEL` / `GEMINI_IMAGE_MODEL`.
 
 ## Costs and limits
 
-Each try-on is one image-model call (a few cents at most). Nothing is stored. There's no login or rate limiting yet, so if you share the public link, anyone can spend your API quota: add a limit before sharing widely.
+Each try-on or photoreal view is one image-model call (a few cents at most). Nothing is stored. There's no login or rate limiting yet, so if you share the public link, anyone can spend your API quota: add a limit before sharing widely.
 
 ## Ideas for next steps
 
