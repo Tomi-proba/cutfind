@@ -41,10 +41,26 @@ button:focus-visible,label:focus-within{outline:3px solid var(--acc);outline-off
 .hint{position:absolute;right:12px;top:12px;font-size:13px;color:#10261d;background:rgba(255,255,255,.8);padding:4px 10px;border-radius:999px;max-width:60%}
 .markbar{position:absolute;left:12px;right:12px;top:52px;background:var(--acc);color:#fff;border-radius:12px;padding:8px 12px;font-size:14px;font-weight:600}
 #load{position:absolute;inset:0;display:grid;place-items:center;color:var(--mute);font-weight:600}
+.live{position:absolute;inset:0;z-index:5;background:#0d1a14;overflow:hidden}
+.live video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+.oval{position:absolute;left:50%;top:46%;width:min(46vw,280px);aspect-ratio:3/4;transform:translate(-50%,-50%);border:4px solid rgba(255,255,255,.85);border-radius:50%;box-shadow:0 0 0 9999px rgba(13,26,20,.45);transition:border-color .2s}
+.oval.ok{border-color:#3ddc84}
+.livemsg{position:absolute;left:12px;right:12px;top:12px;text-align:center;color:#fff;font:600 18px Inter,sans-serif;text-shadow:0 1px 4px #000}
+.pips{position:absolute;left:0;right:0;bottom:70px;display:flex;justify-content:center;gap:8px}
+.pips span{padding:4px 12px;border-radius:999px;background:rgba(255,255,255,.2);color:#fff;font-size:13px;font-weight:600}
+.pips span.on{background:#3ddc84;color:#0d1a14}
+.livebtns{position:absolute;left:0;right:0;bottom:14px;display:flex;justify-content:center;gap:8px}
+.livebtns button{min-height:44px;padding:0 18px;border-radius:999px;border:0;font-weight:600;background:#e4f0e9;color:#10261d}
+.livebtns button.go{background:var(--acc);color:#fff}
+.real{background:var(--pan);border-bottom:1px solid var(--line);padding:14px 0}
+.real .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:14px;align-items:start}
+.real figure{margin:0}.real img{width:100%;border-radius:12px;display:block}
+.real figcaption{font-size:13px;color:var(--mute);margin-top:4px}
+@media(max-width:720px){.real .wrap{grid-template-columns:1fr}}
 </style>
 <header class="top"><div class="wrap">
  <div><h1>Cut Finder 3D</h1><p>Scan your face, see your best cut on a 3D you. Drag to spin, pinch to zoom.</p></div>
- <div style="display:flex;gap:8px;flex-wrap:wrap"><label class="scanbtn" id="scanLbl"><span id="scanTxt">Scan my face (selfie)</span><input type="file" accept="image/*" capture="user" id="scanIn"></label><label class="scanbtn" style="background:#e4f0e9;color:#10261d"><span id="scan3dTxt">Import 3D scan</span><input type="file" multiple accept=".glb,.gltf,.obj,.mtl,.zip,.jpg,.jpeg,.png,.webp" id="scanIn3d"></label></div>
+ <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="scanbtn" id="liveBtn" style="border:0">Live 3D scan</button><label class="scanbtn" id="scanLbl" style="background:#e4f0e9;color:#10261d"><span id="scanTxt">Selfie photo</span><input type="file" accept="image/*" capture="user" id="scanIn"></label><label class="scanbtn" style="background:#e4f0e9;color:#10261d"><span id="scan3dTxt">Import 3D scan</span><input type="file" multiple accept=".glb,.gltf,.obj,.mtl,.zip,.jpg,.jpeg,.png,.webp" id="scanIn3d"></label></div>
 </div></header>
 <div class="status" id="statusBar"><div class="wrap" id="status">Take a selfie: face the camera straight on, in good light, with your hair off your forehead if you can. Everything about your face is measured on your phone.</div></div>
 <div class="stage" id="stage">
@@ -54,9 +70,20 @@ button:focus-visible,label:focus-within{outline:3px solid var(--acc);outline-off
  <span class="hint" id="hint">Generic head · scan your face to replace it</span>
  <div class="markbar hidden" id="markbar"></div>
  <div class="views" id="views">
-  <button data-v="front" aria-pressed="true">Front</button><button data-v="side">Side</button><button data-v="back">Back</button><button data-v="top">Top</button><button data-v="spin" aria-pressed="false">Spin</button>
+  <button data-v="front" aria-pressed="true">Front</button><button data-v="side">Side</button><button data-v="back">Back</button><button data-v="top">Top</button><button data-v="spin" aria-pressed="false">Spin</button><button id="meBtn" class="hidden" style="background:var(--acc)">See it on me</button>
+ </div>
+ <div class="live hidden" id="live">
+  <video id="liveVid" playsinline muted autoplay></video>
+  <div class="oval" id="oval"></div>
+  <div class="livemsg" id="liveMsg" aria-live="polite">Starting camera…</div>
+  <div class="pips"><span id="pipF">Front</span><span id="pipA">Side 1</span><span id="pipB">Side 2</span><span id="pipK">Back</span></div>
+  <div class="livebtns"><button class="go hidden" id="liveDone">Use these shots</button><button id="liveCancel">Cancel</button></div>
  </div>
 </div>
+<section class="real hidden" id="realBox"><div class="wrap">
+ <div style="grid-column:1/-1"><h3 style="font:600 15px Inter,sans-serif" id="realTitle">On you</h3><p class="meta" style="margin:6px 0 10px">Your own scan photos with only the hair changed by AI. The 3D head above is just the guide for the shape.</p></div>
+ <div id="realGrid" style="grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px"></div>
+</div></section>
 
 <style>
 .info{background:var(--pan);padding:18px 0;border-bottom:1px solid var(--line)}
@@ -118,7 +145,7 @@ footer{color:var(--mute);font-size:14px;padding:24px 0 40px}
   <section><h3>Skin tone</h3><div class="chips" id="skin"></div></section>
  </div>
 </main>
-<footer class="wrap">Your selfie never leaves your phone for the face scan. If you allow AI, the photo is sent to Claude once to read your hair and glasses. A full 360° head scan from video needs a server and is planned next.</footer>
+<footer class="wrap">The face scan (photo or live camera) runs on your phone; camera frames are not uploaded. If you allow AI, your front photo (and side shots from a live scan) are sent once to read your hair and glasses, and Make it photoreal sends the 3D view and your front photo to the image AI.</footer>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
@@ -235,7 +262,7 @@ function hairAt(x,y,z,c){
  if(c.lb)lim-=c.lb*Math.max(0,-f);
  const n=noise(x,y,z);
  lim+=((c.tex||0)*1.4+.008)*n*sm(.5,.9,f);
- {const k=sm(.55,.95,f);if(scan&&k>0)lim=Math.max(lim,lim+(scan.browU+.07+.02*n-lim)*k)}
+ {const k=sm(.55,.95,f),bu=scan?scan.browU:.23;if(k>0)lim=Math.max(lim,lim+(bu+.07+.02*n-lim)*k)}
  const mask=sm(lim-.02,lim+.03,y);
  const up=c.steep?sm(.22,.32,y):sm(-.1,.55,y);
  let t=c.side+(c.top-c.side)*up;
@@ -245,9 +272,136 @@ function hairAt(x,y,z,c){
  if(c.curl)t+=c.curl*Math.abs(Math.sin(27*x)*Math.sin(25*y)*Math.sin(29*z))*up;
  if(c.part!=null){let px=c.part;if(px&&st.crown&&st.crown.dir)px=Math.abs(px)*(st.crown.dir=="cw"?1:-1);t-=c.pd*Math.exp(-((x-px)**2)/.002)*sm(-.2,.5,z)*sm(.3,.7,y)}
  if(c.ls||c.fringe)t=Math.max(t,mask>0?.035:t);
- const off=mask>0?-.05+(t+.05)*mask:-.05;
  const fd=(c.fade||0)*(1-up)*(1-sm(-.1,.35,y)*.5);
- return{off,fd,n};
+ return{mask,t:Math.max(.006,t),fd,n};
+}
+// ---------- realistic hair: layered shells (fur) + strand texture + Kajiya-Kay shading ----------
+// Strand cross-sections: tiling texture, R = cone (1 at strand centre), G = strand id, B = strand length.
+const STRAND=(()=>{
+ const S=512,G=110,cell=S/G,pts=[];
+ for(let j=0;j<G;j++)for(let i=0;i<G;i++)pts.push([(i+.1+.8*Math.random())*cell,(j+.1+.8*Math.random())*cell,(.42+.2*Math.random())*cell,Math.random(),Math.random()]);
+ const d=new Uint8Array(S*S*4);
+ for(let y=0;y<S;y++)for(let x=0;x<S;x++){
+  const ci=Math.floor(x/cell),cj=Math.floor(y/cell);let best=0,id=0,ln=0;
+  for(let dj=-1;dj<=1;dj++)for(let di=-1;di<=1;di++){
+   const p=pts[((cj+dj+G)%G)*G+(ci+di+G)%G];let dx=p[0]-x,dy=p[1]-y;
+   if(dx>S/2)dx-=S;if(dx<-S/2)dx+=S;if(dy>S/2)dy-=S;if(dy<-S/2)dy+=S;
+   const v=1-Math.hypot(dx,dy)/p[2];if(v>best){best=v;id=p[3];ln=p[4]}
+  }
+  const k=(y*S+x)*4;d[k]=best*255;d[k+1]=id*255;d[k+2]=ln*255;d[k+3]=255;
+ }
+ const t=new THREE.DataTexture(d,S,S,THREE.RGBAFormat);t.wrapS=t.wrapT=THREE.RepeatWrapping;t.magFilter=THREE.LinearFilter;t.minFilter=THREE.LinearMipmapLinearFilter;t.generateMipmaps=true;t.anisotropy=8;t.needsUpdate=true;return t;
+})();
+const HAIR_VS=`attribute vec3 aN;attribute vec3 aDir;attribute vec4 aH;
+#ifdef SHELLS
+attribute float aLayer;
+#endif
+varying vec3 vObj,vNo,vT,vN,vW;varying float vH,vMask,vFade;
+void main(){
+#ifdef SHELLS
+ float h=aLayer;
+#else
+ float h=0.0;
+#endif
+ vec3 p=position+aN*(aH.x*h)+aDir*(aH.y*h*h);
+ vec3 T=normalize(aN*aH.x*0.6+aDir*(aH.y*(0.4+2.0*h))+aDir*1e-4);
+ vec4 w=modelMatrix*vec4(p,1.0);
+ vW=w.xyz;vT=normalize(mat3(modelMatrix)*T);vN=normalize(mat3(modelMatrix)*aN);
+ vObj=position;vNo=aN;vH=h;vMask=aH.z;vFade=aH.w;
+ gl_Position=projectionMatrix*viewMatrix*w;
+}`;
+const HAIR_FS=`uniform sampler2D uTex;uniform vec3 uColor,uSkin,uL1,uL2,uL3;uniform float uScale,uCurl,uCurlF;
+varying vec3 vObj,vNo,vT,vN,vW;varying float vH,vMask,vFade;
+vec4 tri(vec3 p,vec3 n){vec3 w=pow(abs(n),vec3(4.0));w/=w.x+w.y+w.z;
+ return texture2D(uTex,p.yz*uScale)*w.x+texture2D(uTex,p.zx*uScale+0.37)*w.y+texture2D(uTex,p.xy*uScale+0.71)*w.z;}
+float kk(vec3 T,vec3 H,float e){float d=dot(T,H);return pow(sqrt(max(0.0,1.0-d*d)),e);}
+void main(){
+ if(vMask<0.02)discard;
+ vec3 N=normalize(vN),T=normalize(vT),V=normalize(cameraPosition-vW);
+ vec3 q=vObj;
+ if(uCurl>0.0){float ph=dot(vObj,vec3(17.1,13.7,15.3));q+=vec3(sin(vH*uCurlF+ph),cos(vH*uCurlF*0.9+ph*1.3),sin(vH*uCurlF*0.8-ph))*uCurl*vH;}
+ vec4 s=tri(q,vNo);
+ float id=s.g,hh,a;
+#ifdef SHELLS
+ float len=mix(0.5,1.0,s.b);hh=vH/len;if(hh>1.0)discard;
+ if(id>vMask*(1.0-vFade*0.45))discard;
+ float thr=0.1+vFade*0.3+hh*(0.78-vFade*0.3),e=fwidth(s.r)*1.3+0.02;
+ a=smoothstep(thr-e,thr+e,s.r);if(a<0.03)discard;
+ float ao=mix(0.28,1.0,pow(vH,0.6));
+#else
+ hh=0.0;a=smoothstep(0.0,0.6,vMask);float ao=0.3;
+#endif
+ vec3 base=uColor*mix(0.72,1.22,id)*(1.0+0.25*hh)*(1.0-vFade*0.25);
+#ifndef SHELLS
+ base=mix(base*ao,uSkin*0.85,vFade*0.82);ao=1.0;
+#endif
+ vec3 c=base*ao*vec3(0.42,0.44,0.43);
+ vec3 Ls[3];Ls[0]=uL1;Ls[1]=uL2;Ls[2]=uL3;vec3 Lc[3];Lc[0]=vec3(0.95);Lc[1]=vec3(0.5);Lc[2]=vec3(0.32,0.3,0.28);
+ for(int i=0;i<3;i++){
+  vec3 L=Ls[i];float NL=dot(N,L),TL=dot(T,L);
+  float diff=mix(sqrt(max(0.0,1.0-TL*TL)),NL*0.5+0.5,0.5)*smoothstep(-0.35,0.4,NL);
+  vec3 H=normalize(L+V);
+  float s1=kk(normalize(T+N*(0.1+(id-0.5)*0.16)),H,140.0),s2=kk(normalize(T-N*0.14),H,28.0);
+  float vis=smoothstep(-0.1,0.35,NL)*ao;
+  c+=Lc[i]*(base*ao*diff*0.85+(vec3(0.16)*s1+base*s2*0.55)*vis);
+ }
+ gl_FragColor=vec4(c,a);
+ #include <encodings_fragment>
+}`;
+function hairMaterial(shells,c){
+ const curl=(st.type=="k"?.018:st.type=="c"?.012:st.type=="w"?.005:0)+(c.curl?.01:0);
+ const m=new THREE.ShaderMaterial({uniforms:{uTex:{value:STRAND},uColor:{value:col(st.hair)},uSkin:{value:col(st.skin)},uScale:{value:.85},uCurl:{value:curl},uCurlF:{value:st.type=="w"?9:16},
+  uL1:{value:key.position.clone().normalize()},uL2:{value:rim.position.clone().normalize()},uL3:{value:fill.position.clone().normalize()}},
+  vertexShader:HAIR_VS,fragmentShader:HAIR_FS,transparent:true,depthWrite:!shells,extensions:{derivatives:true}});
+ if(shells)m.defines={SHELLS:1};
+ return m;
+}
+// Which way the hair grows at a point of the unit head: away from the crown swirl, then per-cut styling.
+function toUnit(p){const P=headParams();if(scan&&scan.type=="head")return p.clone().sub(scan.center).normalize();return new THREE.Vector3(p.x/P.w,p.y/P.h,p.z/.95).normalize()}
+function growthField(c){
+ const C=st.crown?toUnit(st.crown.p):new THREE.Vector3(0,.62,-.78).normalize();
+ const spin=st.crown&&st.crown.dir=="ccw"?-1:1;
+ const W=st.cow?toUnit(st.cow.p):null,wd=st.cow&&st.cow.dir?(st.cow.dir=="L"?1:-1):0;
+ let px=c.part;if(px&&st.crown&&st.crown.dir)px=Math.abs(px)*(st.crown.dir=="cw"?1:-1);
+ const flow=c.id=="slick"||c.id=="flow"?"back":c.id=="quiff"?"up":"";
+ return(x,y,z)=>{
+  const tan=(a,b,e)=>{const d=a*x+b*y+e*z;return[a-d*x,b-d*y,e-d*z]},nrm=v=>{const l=Math.hypot(v[0],v[1],v[2])||1;return[v[0]/l,v[1]/l,v[2]/l]};
+  const mix=(a,b,k)=>[a[0]+(b[0]-a[0])*k,a[1]+(b[1]-a[1])*k,a[2]+(b[2]-a[2])*k];
+  const a=nrm(tan(x-C.x,y-C.y,z-C.z)),dc=(x-C.x)**2+(y-C.y)**2+(z-C.z)**2,sw=Math.exp(-dc/.08)*spin*1.8;
+  let d=[a[0]+(y*a[2]-z*a[1])*sw,a[1]+(z*a[0]-x*a[2])*sw,a[2]+(x*a[1]-y*a[0])*sw];
+  const g=tan(0,-1,0),gk=.6*(1-sm(.05,.7,y));d=[d[0]+g[0]*gk,d[1]+g[1]*gk,d[2]+g[2]*gk];
+  const f=z/Math.sqrt(x*x+z*z+1e-6),front=sm(.25,.8,f)*sm(.0,.3,y);
+  if(flow=="back")d=mix(nrm(d),nrm(tan(0,.1,-1)),front);
+  if(flow=="up")d=mix(nrm(d),nrm(tan(0,1,-.3)),front*sm(.3,.9,z));
+  if(px!=null){const s=x>px?1:-1,k=sm(.15,.5,y)*sm(-.5,.3,z);d=mix(nrm(d),nrm(tan(s,-.3,px===0?.6:.15)),k*.9)}
+  if(W&&wd){const k=Math.exp(-((x-W.x)**2+(y-W.y)**2+(z-W.z)**2)/.03);const t=nrm(tan(wd,0,.2));d=[d[0]+t[0]*k*1.5,d[1]+t[1]*k*1.5,d[2]+t[2]*k*1.5]}
+  const r=tan(d[0],d[1],d[2]);return nrm(r);
+ };
+}
+const SHELLS=40;
+function makeHair(c,S){ // S(unit dir) -> scalp point
+ const g=new THREE.SphereGeometry(1,150,120),p=g.attributes.position,n=p.count;
+ const aN=new Float32Array(n*3),aD=new Float32Array(n*3),aH=new Float32Array(n*4),grow=growthField(c);
+ const u=new THREE.Vector3(),e1=new THREE.Vector3(),e2=new THREE.Vector3(),q=new THREE.Vector3(),N=new THREE.Vector3(),D=new THREE.Vector3(),Y=new THREE.Vector3(0,1,0),X=new THREE.Vector3(1,0,0);
+ const lean=2.2+(c.steep?1.2:0)+(c.lb||c.ls?.6:0);
+ for(let i=0;i<n;i++){
+  const x=p.getX(i),y=p.getY(i),z=p.getZ(i);u.set(x,y,z);
+  const h=hairAt(x,y,z,c),b=S(u);
+  e1.crossVectors(u,Math.abs(y)<.9?Y:X).normalize();e2.crossVectors(u,e1);
+  const b1=S(q.copy(u).addScaledVector(e1,.01).normalize()).sub(b),b2=S(q.copy(u).addScaledVector(e2,.01).normalize()).sub(b);
+  N.crossVectors(b1,b2).normalize();if(N.dot(u)<0)N.negate();
+  const d=grow(x,y,z);D.copy(S(q.set(x+d[0]*.02,y+d[1]*.02,z+d[2]*.02).normalize())).sub(b);D.addScaledVector(N,-D.dot(N)).normalize();
+  p.setXYZ(i,b.x+N.x*.004,b.y+N.y*.004,b.z+N.z*.004);
+  aN.set([N.x,N.y,N.z],i*3);aD.set([D.x,D.y,D.z],i*3);
+  const th=h.t*(1+.08*h.n),fr=sm(.35,.8,z/Math.sqrt(x*x+z*z+1e-6))*sm(.6,-.2,D.y);aH.set([th,Math.min(.3-.24*fr,th*lean),h.mask,Math.min(.95,h.fd)],i*4);
+ }
+ g.setAttribute("aN",new THREE.BufferAttribute(aN,3));g.setAttribute("aDir",new THREE.BufferAttribute(aD,3));g.setAttribute("aH",new THREE.BufferAttribute(aH,4));
+ const baseMesh=new THREE.Mesh(g,hairMaterial(false,c));baseMesh.renderOrder=1;
+ const ig=new THREE.InstancedBufferGeometry();ig.index=g.index;for(const k of["position","aN","aDir","aH"])ig.setAttribute(k,g.attributes[k]);
+ const L=new Float32Array(SHELLS);for(let i=0;i<SHELLS;i++)L[i]=(i+1)/SHELLS;
+ ig.setAttribute("aLayer",new THREE.InstancedBufferAttribute(L,1));ig.instanceCount=SHELLS;
+ const shells=new THREE.Mesh(ig,hairMaterial(true,c));shells.renderOrder=2;shells.frustumCulled=false;
+ return[baseMesh,shells];
 }
 function headParams(){
  const P={...FACES[st.face]};
@@ -256,23 +410,14 @@ function headParams(){
 }
 
 function build(){
- scene.remove(avatar);avatar.traverse(o=>{if(o.geometry&&!o.userData.keep)o.geometry.dispose()});avatar=new THREE.Group();
+ scene.remove(avatar);avatar.traverse(o=>{if(o.geometry&&!o.userData.keep)o.geometry.dispose();if(o.material&&o.material.isShaderMaterial)o.material.dispose()});avatar=new THREE.Group();
  const P=headParams(),c=CUTS.find(x=>x.id==st.cut);
  if(scan&&scan.type=="head"){avatar=buildHeadScan(c);avatar.position.y=.15;scene.add(avatar);marks.position.y=.15;return}
  const skin=new THREE.MeshStandardMaterial({color:col(st.skin),roughness:.62});
  const hg=new THREE.SphereGeometry(1,96,72),hp=hg.attributes.position;
  for(let i=0;i<hp.count;i++){const v=deform(hp.getX(i),hp.getY(i),hp.getZ(i),P);hp.setXYZ(i,v.x,v.y,v.z)}
  hg.computeVertexNormals();avatar.add(new THREE.Mesh(hg,skin));
- const g=new THREE.SphereGeometry(1,140,110),p=g.attributes.position,cols=new Float32Array(p.count*3);
- const hc=col(st.hair),sc=col(st.skin),tmp=new THREE.Color();
- for(let i=0;i<p.count;i++){
-  const x=p.getX(i),y=p.getY(i),z=p.getZ(i),h=hairAt(x,y,z,c),b=deform(x,y,z,P),nrm=b.clone().normalize();
-  b.addScaledVector(nrm,h.off);p.setXYZ(i,b.x,b.y,b.z);
-  tmp.copy(hc).multiplyScalar(.9+h.n*.12);tmp.lerp(sc.clone().multiplyScalar(.82),Math.min(.85,h.fd));
-  cols[i*3]=tmp.r;cols[i*3+1]=tmp.g;cols[i*3+2]=tmp.b;
- }
- g.setAttribute("color",new THREE.BufferAttribute(cols,3));g.computeVertexNormals();
- const hairMesh=new THREE.Mesh(g,new THREE.MeshStandardMaterial({vertexColors:true,roughness:.88}));avatar.add(hairMesh);
+ const[hairMesh,shells]=makeHair(c,u=>deform(u.x,u.y,u.z,P));avatar.add(hairMesh,shells);
  for(const s of[-1,1]){const e=new THREE.Mesh(new THREE.SphereGeometry(1,24,18),skin);const p0=deform(s*.99,-.06,-.08,P);e.position.set(p0.x+s*.02,p0.y,p0.z);e.scale.set(.07,.2,.13);e.rotation.y=s*.25;avatar.add(e)}
  let eyeL,eyeR,eyeZ;
  if(scan){
@@ -352,32 +497,48 @@ function classify(L,J,F){
  if(F<.86&&J<.82)return"diamond";
  return"oval";
 }
-async function runScan(file){
- const bmp=await createImageBitmap(file);
- const k=Math.min(1,1024/Math.max(bmp.width,bmp.height)),W=Math.round(bmp.width*k),H=Math.round(bmp.height*k);
+function prepCanvas(src,sw,sh,boost){
+ const k=Math.min(1,1024/Math.max(sw,sh)),W=Math.round(sw*k),H=Math.round(sh*k);
  const cvs=document.createElement("canvas");cvs.width=W;cvs.height=H;const ctx=cvs.getContext("2d");
- const raw=document.createElement("canvas");raw.width=W;raw.height=H;raw.getContext("2d").drawImage(bmp,0,0,W,H);
- const lumData=raw.getContext("2d").getImageData(0,0,W,H).data;let lum=0;for(let i=0;i<lumData.length;i+=40)lum+=.3*lumData[i]+.59*lumData[i+1]+.11*lumData[i+2];lum/=lumData.length/40;
- const boost=Math.max(1,Math.min(1.7,125/Math.max(lum,1)));
- ctx.filter=`brightness(${boost.toFixed(2)}) contrast(1.05) saturate(1.05)`;ctx.drawImage(bmp,0,0,W,H);ctx.filter="none";
+ if(boost==null){
+  const raw=document.createElement("canvas");raw.width=W;raw.height=H;raw.getContext("2d").drawImage(src,0,0,W,H);
+  const d=raw.getContext("2d").getImageData(0,0,W,H).data;let lum=0;for(let i=0;i<d.length;i+=40)lum+=.3*d[i]+.59*d[i+1]+.11*d[i+2];lum/=d.length/40;
+  boost=Math.max(1,Math.min(1.7,125/Math.max(lum,1)));
+ }
+ ctx.filter=`brightness(${boost.toFixed(2)}) contrast(1.05) saturate(1.05)`;ctx.drawImage(src,0,0,W,H);ctx.filter="none";
+ return{cvs,W,H,boost};
+}
+async function runScan(file){
+ const bmp=await createImageBitmap(file);const v=prepCanvas(bmp,bmp.width,bmp.height);
  setStatus("Scanning your face…");
- const r=await detect(cvs);
- const lm=r&&r.multiFaceLandmarks&&r.multiFaceLandmarks[0];
- if(!lm)throw new Error("No face found. Face the camera straight on, in brighter light, and try again.");
- const V=i=>new THREE.Vector3(lm[i].x*W,-lm[i].y*H,-lm[i].z*W);
- const d=(a,b)=>V(a).distanceTo(V(b));
+ const r=await detect(v.cvs);
+ v.lm=r&&r.multiFaceLandmarks&&r.multiFaceLandmarks[0];
+ if(!v.lm)throw new Error("No face found. Face the camera straight on, in brighter light, and try again.");
+ return buildScan([v]);
+}
+// landmarks -> head-relative local frame (cheek-to-cheek = x, chin-to-forehead = y), so views taken at different head turns line up
+function localize(lm,W,H){
+ const V=i=>new THREE.Vector3(lm[i].x*W,-lm[i].y*H,-lm[i].z*W),d=(a,b)=>V(a).distanceTo(V(b));
  const cheek=d(234,454),len=d(10,152),jaw=d(172,397),fore=d(54,284);
- const L=len/cheek,J=jaw/cheek,F=fore/cheek;
- const shape=classify(L,J,F);
- // local frame
- const c0=V(234).add(V(454)).multiplyScalar(.5);
- const xa=V(454).sub(V(234)).normalize();
- const ya0=V(10).sub(V(152)).normalize();
- const za=new THREE.Vector3().crossVectors(xa,ya0).normalize();
- const ya=new THREE.Vector3().crossVectors(za,xa).normalize();
- const w=.8,s=(2*w*.96)/cheek;
+ const c0=V(234).add(V(454)).multiplyScalar(.5),xa=V(454).sub(V(234)).normalize(),ya0=V(10).sub(V(152)).normalize();
+ const za=new THREE.Vector3().crossVectors(xa,ya0).normalize(),ya=new THREE.Vector3().crossVectors(za,xa).normalize();
+ const s=(2*.8*.96)/cheek;
  const loc=lm.map((_,i)=>{const p=V(i).sub(c0);return new THREE.Vector3(p.dot(xa)*s,p.dot(ya)*s,p.dot(za)*s)});
  if(loc[1].z<0)loc.forEach(p=>{p.z=-p.z});
+ return{loc,cheek,len,jaw,fore};
+}
+function buildScan(views){
+ const all=views;views=views.filter(v=>v.lm);
+ const{cvs,W,H,lm}=views[0],ctx=cvs.getContext("2d");
+ const{loc,cheek,len,jaw,fore}=localize(lm,W,H);
+ const L=len/cheek,J=jaw/cheek,F=fore/cheek;
+ const shape=classify(L,J,F);
+ // side views: their depth is more reliable on the side that faced the camera
+ for(const v of views.slice(1)){
+  const o=localize(v.lm,v.W,v.H).loc,side=v.yaw>0?-1:1;
+  loc.forEach((p,i)=>{const w=.6*sm(0,.35,side*p.x);if(w>0)p.z=(p.z+o[i].z*w)/(1+w)});
+ }
+ const w=.8;
  const yOff=-.04;loc.forEach(p=>{p.y+=yOff});
  const chinY=loc[152].y;
  const P={w,h:Math.max(.95,Math.min(1.35,-chinY/.9)),jaw:Math.max(.55,Math.min(1,.15+.95*J)),scan:1};
@@ -386,20 +547,23 @@ async function runScan(file){
  loc.forEach(p=>{p.z+=zOff;const sz=surfZ(p.x,p.y,P);if(sz!=null&&p.z<sz+.02)p.z=sz+.02});
  // fill eye and mouth holes with a fan around a centre point
  const RINGS=[[33,7,163,144,145,153,154,155,133,173,157,158,159,160,161,246],[263,249,390,373,374,380,381,382,362,398,384,385,386,387,388,466],[78,95,88,178,87,14,317,402,318,324,308,415,310,311,312,13,82,81,80,191]];
- const uvs=lm.map(q=>[q.x,1-q.y]),tris=TRI.slice();
+ let uvs=lm.map(q=>[q.x,1-q.y]);const tris=TRI.slice(),srcs=views.map(v=>v.lm.map(q=>[q.x*v.W,q.y*v.H]));
  for(const ring of RINGS){
   const cI=loc.length,cp=new THREE.Vector3(),cu=[0,0];
   ring.forEach(i=>{cp.add(loc[i]);cu[0]+=uvs[i][0];cu[1]+=uvs[i][1]});
   cp.multiplyScalar(1/ring.length);cu[0]/=ring.length;cu[1]/=ring.length;cp.z-=.005;
   loc.push(cp);uvs.push(cu);
+  for(const sv of srcs){const c=[0,0];ring.forEach(i=>{c[0]+=sv[i][0]/ring.length;c[1]+=sv[i][1]/ring.length});sv.push(c)}
   ring.forEach((i,k)=>tris.push([i,ring[(k+1)%ring.length],cI]));
  }
+ let texSrc=cvs;
+ if(views.length>1){const at=faceAtlas(views,srcs,loc,tris,ctx,lm,W,H);uvs=at.uvs;texSrc=at.cvs}
  const pos=new Float32Array(loc.length*3),uv=new Float32Array(loc.length*2);
  loc.forEach((p,i)=>{pos.set([p.x,p.y,p.z],i*3);uv.set(uvs[i],i*2)});
  const idx=[];
  for(const[a,b,cc]of tris){const A=loc[a],B=loc[b],C=loc[cc];const n=new THREE.Vector3().crossVectors(B.clone().sub(A),C.clone().sub(A));if(n.z>=0)idx.push(a,b,cc);else idx.push(a,cc,b)}
  const geo=new THREE.BufferGeometry();geo.setAttribute("position",new THREE.BufferAttribute(pos,3));geo.setAttribute("uv",new THREE.BufferAttribute(uv,2));geo.setIndex(idx);geo.computeVertexNormals();
- const tex=new THREE.CanvasTexture(cvs);tex.encoding=THREE.sRGBEncoding;tex.anisotropy=4;
+ const tex=new THREE.CanvasTexture(texSrc);tex.encoding=THREE.sRGBEncoding;tex.anisotropy=4;
  const mat=new THREE.MeshStandardMaterial({map:tex,roughness:.75,emissive:new THREE.Color(0xffffff),emissiveMap:tex,emissiveIntensity:.25,side:THREE.DoubleSide});
  const mesh=new THREE.Mesh(geo,mat);mesh.userData.keep=1;
  const eyeC=(a,b)=>loc[a].clone().add(loc[b]).multiplyScalar(.5);
@@ -413,9 +577,36 @@ async function runScan(file){
  const top=px(10),up=Math.round(len*.12);
  {const c=new THREE.Color(avgColor(ctx,top[0],Math.max(4,top[1]-up),Math.max(4,Math.round(cheek*.06))));c.offsetHSL(0,-.15,-.06);hairCustom="#"+c.getHexString()}
  const browY=Math.max(loc[105].y,loc[334].y,loc[66].y,loc[296].y);
- scan={type:"selfie",mesh,eyeL,eyeR,eyeZ,w:P.w,h:P.h,jaw:P.jaw,L,J,F,shape,cvs,browU:browY/P.h,hairU:Math.min(.62,Math.max(browY/P.h+.12,loc[10].y/P.h+.02)),outL:loc[33].clone(),outR:loc[263].clone()};
+ scan={type:"selfie",mesh,eyeL,eyeR,eyeZ,w:P.w,h:P.h,jaw:P.jaw,L,J,F,shape,cvs,browU:browY/P.h,hairU:Math.min(.62,Math.max(browY/P.h+.12,loc[10].y/P.h+.02)),outL:loc[33].clone(),outR:loc[263].clone(),sides:views.slice(1).map(v=>v.cvs),shots:all.map(v=>({cvs:v.cvs,az:v.back?180:v.yaw==null||Math.abs(v.yaw)<.15?0:(v.yaw>0?-55:55)}))};
  st.face=shape;st.skin=skinCustom;st.hair=hairCustom;
  return scan;
+}
+// Multi-view face texture: unwrap the face mesh around the head (cylinder) and paint every triangle
+// from the camera view that saw it most squarely, so cheeks and jaw come from the side shots.
+function faceAtlas(views,srcs,loc,tris,ctx0,lm,W,H){
+ const A=1024,cvs=document.createElement("canvas");cvs.width=cvs.height=A;const ctx=cvs.getContext("2d");
+ const px=i=>[Math.round(lm[i].x*W),Math.round(lm[i].y*H)];
+ ctx.fillStyle=avgColor(ctx0,...px(50),6);ctx.fillRect(0,0,A,A);
+ const th=loc.map(p=>Math.atan2(p.x,p.z+.35));let t0=1e9,t1=-1e9,y0=1e9,y1=-1e9;
+ loc.forEach((p,i)=>{t0=Math.min(t0,th[i]);t1=Math.max(t1,th[i]);y0=Math.min(y0,p.y);y1=Math.max(y1,p.y)});
+ const uvs=loc.map((p,i)=>[.02+.96*(th[i]-t0)/(t1-t0),.02+.96*(p.y-y0)/(y1-y0)]);
+ const dst=uvs.map(u=>[u[0]*A,(1-u[1])*A]);
+ const area=(P,a,b,c)=>((P[b][0]-P[a][0])*(P[c][1]-P[a][1])-(P[c][0]-P[a][0])*(P[b][1]-P[a][1]))/2;
+ const draw=(img,S,a,b,c,alpha)=>{
+  const s0=S[a],s1=S[b],s2=S[c],d0=dst[a],d1=dst[b],d2=dst[c];
+  const sx1=s1[0]-s0[0],sy1=s1[1]-s0[1],sx2=s2[0]-s0[0],sy2=s2[1]-s0[1],det=sx1*sy2-sx2*sy1;if(Math.abs(det)<1e-6)return;
+  const dx1=d1[0]-d0[0],dy1=d1[1]-d0[1],dx2=d2[0]-d0[0],dy2=d2[1]-d0[1];
+  const ta=(dx1*sy2-dx2*sy1)/det,tc=(dx2*sx1-dx1*sx2)/det,tb=(dy1*sy2-dy2*sy1)/det,td=(dy2*sx1-dy1*sx2)/det;
+  const cx=(d0[0]+d1[0]+d2[0])/3,cy=(d0[1]+d1[1]+d2[1])/3,g=q=>{const l=Math.hypot(q[0]-cx,q[1]-cy)||1;return[q[0]+(q[0]-cx)/l*1.2,q[1]+(q[1]-cy)/l*1.2]};
+  ctx.save();ctx.globalAlpha=alpha;ctx.beginPath();ctx.moveTo(...g(d0));ctx.lineTo(...g(d1));ctx.lineTo(...g(d2));ctx.closePath();ctx.clip();
+  ctx.setTransform(ta,tb,tc,td,d0[0]-ta*s0[0]-tc*s0[1],d0[1]-tb*s0[0]-td*s0[1]);ctx.drawImage(img,0,0);ctx.restore();
+ };
+ const F=srcs[0];
+ for(const[a,b,c]of tris)draw(views[0].cvs,F,a,b,c,1);
+ views.slice(1).forEach((v,k)=>{const S=srcs[k+1];
+  for(const[a,b,c]of tris){const af=area(F,a,b,c),as=area(S,a,b,c);if(af*as<=0&&Math.abs(af)>1)continue;
+   const r=Math.abs(as)/Math.max(1,Math.abs(af));if(r>1.15)draw(v.cvs,S,a,b,c,Math.min(1,(r-1.15)/.5))}});
+ return{cvs,uvs};
 }
 function showMeas(){
  $("#measBox").classList.remove("hidden");
@@ -429,16 +620,17 @@ let sample=null;
 async function aiRead(){
  if(!scan)return;
  let ok=false;if(sample){try{ok=!!(await sample.limits()).images}catch(e){}}
- const server=!ok&&location.protocol.startsWith("http")&&!/claude/.test(location.hostname);
+ const server=!ok&&serverAI();
  if(!ok&&!server)return;
  const blob=await new Promise(r=>scan.cvs.toBlob(r,"image/jpeg",.85));
  $("#aiNote").textContent="AI is reading your hair and glasses…";
  try{
   const r=server?await (async()=>{const b64=await new Promise((res,rej)=>{const fr=new FileReader();fr.onload=()=>res(String(fr.result).split(",")[1]);fr.onerror=rej;fr.readAsDataURL(blob)});
-   const resp=await fetch("/api/hair3d",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({image:b64,shape:scan.shape,L:scan.L,J:scan.J,cuts:CUTS.map(c=>c.n)})});
+   const sides=await Promise.all((scan.sides||[]).map(c=>toB64(c,.8)));
+   const resp=await fetch("/api/hair3d",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({image:b64,sides,shape:scan.shape,L:scan.L,J:scan.J,cuts:CUTS.map(c=>c.n)})});
    const j=await resp.json().catch(()=>({}));if(!resp.ok)throw{message:j.error||"server error"};return j})():await sample.json(`You are an experienced hairstylist. From this selfie, and knowing the face scan measured a ${scan.shape} face (length/width ${scan.L.toFixed(2)}, jaw/cheek ${scan.J.toFixed(2)}), reply with ONLY JSON:
 {"hairHex":"#rrggbb natural dry hair colour","type":"s|w|c|k" (straight, wavy, curly, coily),"hl":"full|slight|rec" (hairline),"gl":"none|thick|thin|round" (glasses: thick rectangular/bold, thin wire, round),"picks":[3-4 names from: ${CUTS.map(c=>c.n).join("; ")}, best first],"pickWhy":{"<name>":"one short sentence why it suits this person"},"notes":"two short friendly sentences about their hair that matter for the cut"}
-Always commit to an option. Don't comment on attractiveness, age, weight, skin or ethnicity.`,{images:[blob],modelTier:"default"});
+Always commit to an option. Don't comment on attractiveness, age, weight, skin or ethnicity.${scan.sides&&scan.sides.length?" The extra images show the sides of the same head.":""}`,{images:[blob,...await Promise.all((scan.sides||[]).map(c=>new Promise(r=>c.toBlob(r,"image/jpeg",.8))))],modelTier:"default"});
   if(typeof r.hairHex=="string"&&/^#[0-9a-f]{6}$/i.test(r.hairHex)){hairCustom=r.hairHex;st.hair=r.hairHex;swatches()}
   if(["s","w","c","k"].includes(r.type))st.type=r.type;
   if(["full","slight","rec"].includes(r.hl))st.hl=r.hl;
@@ -451,16 +643,117 @@ Always commit to an option. Don't comment on attractiveness, age, weight, skin o
  }catch(e){$("#aiNote").textContent=e&&e.code=="not_granted"?"AI wasn't allowed, so the ranking uses your face scan only.":"The AI couldn't read your hair this time; the ranking uses your face scan only."}
 }
 
+function afterScan(){
+ swatches();rank();st.cut=ranked[0].c.id;syncUI();build();showMeas();view("front");
+ $("#hint").textContent=scan.shots&&scan.shots.length>1?`Your live scan · ${scan.shots.length} real photos · tap See it on me`:"Your scanned face · hair, skull and ears are estimated";
+ setStatus(`Scanned: ${FACES[scan.shape].n.toLowerCase()} face, ${scan.L.toFixed(2)}× longer than wide. ${aiAvailable()?"Reading your hair next…":"Best match so far: "+ranked[0].c.n+"."}`);
+ aiRead();
+}
 $("#scanIn").onchange=async e=>{
  const f=e.target.files[0];if(!f)return;$("#scanTxt").textContent="Scanning…";
+ try{await runScan(f);afterScan()}catch(err){setStatus((err&&err.message)||"Scan failed. Try another selfie.")}
+ $("#scanTxt").textContent="Selfie photo";e.target.value="";
+};
+
+// ---------- live 3D scan: camera, guided head turn, auto-captured angles ----------
+let live=null;
+const frameWait=()=>new Promise(r=>requestAnimationFrame(()=>r()));
+async function liveScan(){
+ if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)throw new Error("This browser can't open the camera here. Use Selfie photo instead.");
+ const box=$("#live"),msg=t=>{$("#liveMsg").textContent=t},vid=$("#liveVid");
+ ["F","A","B","K"].forEach(k=>$("#pip"+k).classList.remove("on"));$("#liveDone").classList.add("hidden");$("#liveDone").textContent="Use these shots";$("#oval").classList.remove("ok");
+ box.classList.remove("hidden");msg("Starting camera…");ctl.autoRotate=false;
+ let stream;
+ try{stream=await navigator.mediaDevices.getUserMedia({video:{facingMode:"user",width:{ideal:1280},height:{ideal:960}},audio:false})}
+ catch(e){box.classList.add("hidden");throw new Error(e&&e.name=="NotAllowedError"?"Camera access was blocked. Allow the camera for this site, or use Selfie photo.":"Couldn't open the camera. Use Selfie photo instead.")}
+ live={stop:false,cancel:false};
  try{
-  await runScan(f);
-  swatches();rank();st.cut=ranked[0].c.id;syncUI();build();showMeas();view("front");
-  $("#hint").textContent="Your scanned face · hair, skull and ears are estimated";
-  setStatus(`Scanned: ${FACES[scan.shape].n.toLowerCase()} face, ${scan.L.toFixed(2)}× longer than wide. ${sample?"Reading your hair next…":"Best match so far: "+ranked[0].c.n+"."}`);
-  aiRead();
- }catch(err){setStatus((err&&err.message)||"Scan failed. Try another selfie.")}
- $("#scanTxt").textContent="Scan again";e.target.value="";
+  vid.srcObject=stream;await vid.play();
+  msg("Loading the face scanner…");await getMesh();
+  const got={F:null,A:null,B:null};let boost=null,stable=0,best=null;
+  while(!live.stop){
+   if(!vid.videoWidth){await frameWait();continue}
+   const v=prepCanvas(vid,vid.videoWidth,vid.videoHeight,boost);boost=v.boost;
+   const r=await detect(v.cvs),lm=r&&r.multiFaceLandmarks&&r.multiFaceLandmarks[0];
+   if(live.stop)break;
+   if(!lm){msg("Put your face inside the oval");$("#oval").classList.remove("ok");stable=0;await frameWait();continue}
+   const P2=i=>[lm[i].x*v.W,lm[i].y*v.H],D=(a,b)=>{const p=P2(a),q=P2(b);return Math.hypot(p[0]-q[0],p[1]-q[1])};
+   const dl=D(1,234),dr=D(1,454),yaw=(dl-dr)/(dl+dr),size=D(234,454)/Math.min(v.W,v.H);
+   v.lm=lm.map(p=>({x:p.x,y:p.y,z:p.z}));v.yaw=yaw;
+   if(!got.F){
+    if(size<.25){msg("Come a little closer");stable=0;$("#oval").classList.remove("ok")}
+    else if(Math.abs(yaw)>.07){msg("Look straight at the camera");stable=0;$("#oval").classList.remove("ok")}
+    else{msg("Hold still…");$("#oval").classList.add("ok");if(!best||Math.abs(yaw)<Math.abs(best.yaw))best=v;
+     if(++stable>=6){got.F=best;$("#pipF").classList.add("on");$("#liveDone").classList.remove("hidden");if(navigator.vibrate)navigator.vibrate(40)}}
+   }else{
+    const want=!got.A&&!got.B?"Now turn your head slowly to one side":"Now slowly turn to the other side";
+    const a=Math.abs(yaw);msg(a<.28?want:a>.62?"A bit less — turn back slightly":"Hold it there…");
+    $("#oval").classList.toggle("ok",a>=.28&&a<=.62);
+    if(a>=.28&&a<=.62){const k=yaw>0?"A":"B";if(!got[k]){got[k]=v;$("#pip"+k).classList.add("on");if(navigator.vibrate)navigator.vibrate(40)}}
+    if(got.A&&got.B)break;
+   }
+   await frameWait();
+  }
+  if(live.cancel||!got.F)return null;
+  let back=null;
+  if(!live.skipBack){
+   $("#oval").classList.remove("ok");$("#liveDone").textContent="Skip the back";
+   for(let n=5;n>0&&!live.cancel&&!live.skipBack;n--){msg(`Now turn around: back of your head to the camera… ${n}`);await new Promise(r=>setTimeout(r,1000))}
+   if(!live.cancel&&!live.skipBack&&vid.videoWidth){back=prepCanvas(vid,vid.videoWidth,vid.videoHeight,boost);back.back=1;$("#pipK").classList.add("on");if(navigator.vibrate)navigator.vibrate(40)}
+  }
+  if(live.cancel)return null;
+  msg("Got it! Building your 3D head…");
+  return[got.F,got.A,got.B,back].filter(Boolean);
+ }finally{stream.getTracks().forEach(t=>t.stop());vid.srcObject=null;box.classList.add("hidden");live=null}
+}
+$("#liveDone").onclick=()=>{if(!live)return;if(live.stop)live.skipBack=true;live.stop=true};
+$("#liveCancel").onclick=()=>{if(live){live.cancel=true;live.stop=true}};
+$("#liveBtn").onclick=async()=>{
+ if(live)return;
+ $("#stage").scrollIntoView({behavior:"smooth",block:"center"});
+ try{
+  const views=await liveScan();if(!views)return;
+  setStatus("Building your 3D head from "+views.length+(views.length>1?" angles…":" angle…"));await frameWait();
+  buildScan(views);afterScan();$("#liveBtn").textContent="Scan again (live)";
+ }catch(err){setStatus((err&&err.message)||"Live scan failed. Try Selfie photo instead.")}
+};
+
+// ---------- photoreal: 3D view + your photo -> image AI, same angle ----------
+const serverAI=()=>location.protocol.startsWith("http")&&!/claude/.test(location.hostname);
+function aiAvailable(){return!!sample||serverAI()}
+if(serverAI())$("#meBtn").classList.remove("hidden");
+const toB64=(cv,q=.88)=>new Promise((res,rej)=>cv.toBlob(b=>{if(!b)return rej(new Error("capture failed"));const fr=new FileReader();fr.onload=()=>res(String(fr.result).split(",")[1]);fr.onerror=rej;fr.readAsDataURL(b)},"image/jpeg",q));
+function captureView(){
+ renderer.render(scene,cam);
+ const k=Math.min(1,1024/Math.max(cv.width,cv.height)),o=document.createElement("canvas");o.width=Math.round(cv.width*k);o.height=Math.round(cv.height*k);
+ const g=o.getContext("2d");g.fillStyle="#dfe6e2";g.fillRect(0,0,o.width,o.height);g.drawImage(cv,0,0,o.width,o.height);return o;
+}
+function guideAt(az){ // render the 3D guide from the shot's angle
+ const keep=cam.position.clone(),t=ctl.target,d=keep.distanceTo(t),a=az*Math.PI/180;
+ cam.position.set(t.x+Math.sin(a)*d,t.y+.15*d/5.6,t.z+Math.cos(a)*d);cam.lookAt(t);
+ const o=captureView();cam.position.copy(keep);cam.lookAt(t);return o;
+}
+const NAME={0:"Front","-55":"Side","55":"Other side",180:"Back"};
+$("#meBtn").onclick=async()=>{
+ const b=$("#meBtn");if(b.disabled)return;
+ if(!scan||!scan.shots){setStatus("Scan yourself first: tap Live 3D scan (or Selfie photo).");return}
+ const c=CUTS.find(x=>x.id==st.cut);ctl.autoRotate=false;
+ b.disabled=true;b.textContent="Working…";
+ const grid=$("#realGrid");grid.innerHTML="";$("#realTitle").textContent=`${c.n}, on you`;$("#realBox").classList.remove("hidden");
+ const cells=scan.shots.map(sh=>{const f=document.createElement("figure"),im=document.createElement("img"),cap=document.createElement("figcaption");im.alt=`${c.n}, ${NAME[sh.az]||"view"}`;cap.textContent=(NAME[sh.az]||"View")+" · working…";f.append(im,cap);grid.append(f);return{f,im,cap}});
+ $("#realBox").scrollIntoView({behavior:"smooth",block:"nearest"});
+ let ok=0;
+ for(let i=0;i<scan.shots.length;i++){
+  const sh=scan.shots[i];setStatus(`Putting the ${c.n} on your ${(NAME[sh.az]||"view").toLowerCase()} photo (${i+1} of ${scan.shots.length})…`);
+  try{
+   const body={photo:await toB64(sh.cvs),guide:await toB64(guideAt(sh.az),.8),style:c.n,ask:c.ask,angle:NAME[sh.az]||"",hair:st.hair};
+   const resp=await fetch("/api/photoreal",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify(body)});
+   const j=await resp.json().catch(()=>({}));if(!resp.ok||!j.image)throw new Error(j.error||"no picture");
+   cells[i].im.src=j.image;cells[i].cap.textContent=NAME[sh.az]||"View";ok++;
+  }catch(err){cells[i].cap.textContent=(NAME[sh.az]||"View")+" · failed: "+((err&&err.message)||"try again")}
+ }
+ setStatus(ok?`Done: the ${c.n} on ${ok} of your photos. Pick another cut and tap See it on me again.`:"The image AI didn't answer. Try again in a minute.");
+ b.disabled=false;b.textContent="See it on me";
 };
 
 // ---------- growth marks ----------
@@ -505,7 +798,7 @@ function view(v){
  const from=cam.position.clone(),to=new THREE.Vector3(o[0]*k,ty+(o[1]+.05)*k,o[2]*k),t0=performance.now(),reduce=matchMedia("(prefers-reduced-motion:reduce)").matches;
  anim=tt=>{const k=reduce?1:Math.min(1,(tt-t0)/550),e=k*k*(3-2*k);cam.position.lerpVectors(from,to,e);if(k>=1)anim=null};
 }
-$("#views").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;
+$("#views").addEventListener("click",e=>{const b=e.target.closest("button[data-v]");if(!b)return;
  if(b.dataset.v=="spin"){ctl.autoRotate=!ctl.autoRotate;b.setAttribute("aria-pressed",ctl.autoRotate);return}
  ctl.autoRotate=false;$('[data-v=spin]').setAttribute("aria-pressed",false);view(b.dataset.v)});
 document.addEventListener("click",e=>{
@@ -554,16 +847,7 @@ function flattenScan(){
 }
 function buildHeadScan(c){
  const av=new THREE.Group();av.add(scan.group);
- const g=new THREE.SphereGeometry(1,160,120),p=g.attributes.position,cols=new Float32Array(p.count*3);
- const hc=col(st.hair),sc=col(st.skin),tmp=new THREE.Color(),C=scan.center;
- for(let i=0;i<p.count;i++){
-  const x=p.getX(i),y=p.getY(i),z=p.getZ(i),h=hairAt(x,y,z,c),r=scalp(x,y,z)+h.off;
-  p.setXYZ(i,C.x+x*r,C.y+y*r,C.z+z*r);
-  tmp.copy(hc).multiplyScalar(.9+h.n*.12);tmp.lerp(sc.clone().multiplyScalar(.82),Math.min(.85,h.fd));
-  cols[i*3]=tmp.r;cols[i*3+1]=tmp.g;cols[i*3+2]=tmp.b;
- }
- g.setAttribute("color",new THREE.BufferAttribute(cols,3));g.computeVertexNormals();
- const hairMesh=new THREE.Mesh(g,new THREE.MeshStandardMaterial({vertexColors:true,roughness:.88}));av.add(hairMesh);
+ const C=scan.center,[hairMesh,shells]=makeHair(c,u=>u.clone().multiplyScalar(scalp(u.x,u.y,u.z)).add(C));av.add(hairMesh,shells);
  av.userData.pick=[hairMesh,...scan.group.children];
  return av;
 }
@@ -686,7 +970,7 @@ $("#scanIn3d").onchange=async e=>{
  $("#scan3dTxt").textContent="Import 3D scan";e.target.value="";
 };
 
-window.__cf={st,importScan:async fs=>{await importScan(fs);swatches();rank();st.cut=ranked[0].c.id;syncUI();build();showMeas()},runScan:async f=>{await runScan(f);swatches();rank();st.cut=ranked[0].c.id;syncUI();build();showMeas()},view,get scan(){return scan}};
+window.__cf={st,buildScan,afterScan,importScan:async fs=>{await importScan(fs);swatches();rank();st.cut=ranked[0].c.id;syncUI();build();showMeas()},runScan:async f=>{await runScan(f);swatches();rank();st.cut=ranked[0].c.id;syncUI();build();showMeas()},view,cam,get scan(){return scan},set scan(v){scan=v}};
 
 const ro=new ResizeObserver(()=>{const w=stage.clientWidth,h=stage.clientHeight;renderer.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()});ro.observe(stage);
 syncUI();build();$("#load").remove();

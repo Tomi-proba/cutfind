@@ -15,7 +15,7 @@ try {
 } catch {}
 
 const { route } = await import("./lib/route.js");
-const routes = Object.fromEntries(["analyze", "outfit", "stylist", "tryon", "hair3d"].map((n) => [`/api/${n}`, route(n)]));
+const routes = Object.fromEntries(["analyze", "outfit", "stylist", "tryon", "hair3d", "photoreal"].map((n) => [`/api/${n}`, route(n)]));
 const types = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".svg": "image/svg+xml", ".wasm": "application/wasm", ".jpg": "image/jpeg" };
 
 http.createServer(async (req, res) => {
